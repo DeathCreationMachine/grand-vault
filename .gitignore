@@ -1,0 +1,6 @@
+previews/
+staging-photos/
+.DS_Store
+xcuserdata/
+*.xcuserstate
+build/
