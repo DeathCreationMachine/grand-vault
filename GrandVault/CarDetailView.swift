@@ -30,14 +30,15 @@ struct VehicleDetailSheet: View {
 
                     VStack(alignment: .leading, spacing: 16) {
                         Text(vehicle.title + (vehicle.trim.isEmpty ? "" : " \(vehicle.trim)"))
-                            .font(Theme.font(24, .medium))
+                            .font(Theme.display(27, .heavy))
+                            .tracking(-0.5)
                             .foregroundStyle(Theme.textPrimary)
                         HStack(spacing: 12) {
                             CategoryLabel(category: vehicle.category)
                             if vehicle.isDemo {
                                 Text("Demo scan")
-                                    .font(Theme.font(13))
-                                    .foregroundStyle(Theme.textMuted)
+                                    .font(Theme.font(13, .bold))
+                                    .foregroundStyle(Theme.gold)
                             }
                             if !vehicle.colorName.isEmpty && vehicle.colorName != "—" {
                                 Text(vehicle.colorName)
@@ -65,12 +66,12 @@ struct VehicleDetailSheet: View {
                         if let vice {
                             Button { previewVice = vice } label: {
                                 HStack(spacing: 12) {
-                                    Text("Vice")
-                                        .font(Theme.font(13, .medium))
-                                        .foregroundStyle(Theme.accent)
+                                    Image(systemName: "gamecontroller.fill")
+                                        .font(.system(size: 20, weight: .bold))
+                                        .foregroundStyle(Theme.pink)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(vice.fictionalName)
-                                            .font(Theme.font(15, .medium))
+                                            .font(Theme.font(16, .bold))
                                             .foregroundStyle(Theme.textPrimary)
                                         Text("Vice vehicle · +25% bonus")
                                             .font(Theme.font(13))
@@ -82,30 +83,38 @@ struct VehicleDetailSheet: View {
                                         .foregroundStyle(Theme.textMuted)
                                 }
                                 .padding(16)
-                                .cardSurface()
+                                .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
+                                .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius)
+                                    .stroke(Theme.pink.opacity(0.55), lineWidth: 1.2))
                             }
                             .buttonStyle(PressButtonStyle())
                         }
 
                         Divider().background(Theme.hairline)
 
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("Vehicle value")
-                                .font(Theme.font(15))
-                                .foregroundStyle(Theme.textSecondary)
-                            Spacer()
-                            Text(Theme.money(vehicle.totalValueUSD))
-                                .font(Theme.mono(28, .medium))
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Value breakdown")
+                                .font(Theme.display(18, .heavy))
                                 .foregroundStyle(Theme.textPrimary)
-                        }
-                        if vehicle.viceBonusUSD > 0 {
-                            HStack {
-                                Text("Includes \(Theme.money(vehicle.valueUSD)) + bonus")
-                                    .font(Theme.font(13))
+                            BreakdownRows(vehicle: vehicle)
+                            Rectangle().fill(Theme.hairline).frame(height: 1)
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("Vehicle value")
+                                    .font(Theme.font(15, .bold))
                                     .foregroundStyle(Theme.textSecondary)
                                 Spacer()
-                                ViceBonusText(bonusUSD: vehicle.viceBonusUSD)
+                                Text(Theme.money(vehicle.totalValueUSD))
+                                    .font(Theme.display(30, .heavy))
+                                    .tracking(-0.5)
+                                    .foregroundStyle(Theme.mint)
+                                    .shadow(color: Theme.mint.opacity(0.35), radius: 8)
                             }
+                        }
+                        .padding(16)
+                        .hudSurface(cut: 16)
+
+                        if let days = vehicle.streakDaysAtScan, days >= 1 {
+                            StreakBanner(days: days)
                         }
 
                         if isOwn {
@@ -156,11 +165,11 @@ struct VehicleDetailSheet: View {
         VStack(spacing: 0) {
             HStack {
                 Text(label)
-                    .font(Theme.font(15))
+                    .font(Theme.font(15, .bold))
                     .foregroundStyle(Theme.textSecondary)
                 Spacer()
                 Text(value)
-                    .font(Theme.mono(15))
+                    .font(Theme.font(15, .bold))
                     .foregroundStyle(Theme.textPrimary)
             }
             .padding(.vertical, 12)

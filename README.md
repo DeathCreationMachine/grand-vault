@@ -1,27 +1,84 @@
 # Grand Vault — Street scanner
 
-Grand Vault is a native SwiftUI iOS **car scanner** (not a game). Point the
-camera at a real vehicle, hold the scan button for 1 second to lock, and
-the scanner identifies the vehicle, estimates its value, and adds that
-value to your garage. Drivers are ranked on the leaderboard by total
-garage value only. Vehicles that match one of the 176 fictional **Vice
-Vehicles** earn a +25% bonus.
+Grand Vault is a native SwiftUI iOS **car scanner**. Point the camera at
+a real vehicle, hold the mint scan button for 1 second to lock, and the
+scanner identifies the vehicle, estimates its base value, stacks every
+bonus it earns (World First, Vice bonus, rarity, streak), and adds the
+total to your garage. Drivers are ranked on the leaderboard by total
+garage value, Daily Bounty credit included. Vehicles that match one of
+the 176 fictional **Vice Vehicles** earn a +25% Vice bonus.
 
 - Bundle ID: `com.abdulrahman.grandvault` · iOS 17+ · SwiftUI, no dependencies
 - Sign in with Apple or as a guest; alias is generated as `Driver-` + 9 hex chars
-- Scanner home with a camera viewport band, hold-to-lock, identifying
-  state, and a result card over the viewport. No tab bar — Garage,
-  Leaderboard, Profile and Help slide over the scanner as sheets.
+- Scanner home: full-bleed camera/photo over the top ~72% of the
+  screen, dark navy control bar below (Leaderboard / mint scan button
+  with cyan-to-pink gradient ring / Garage), logo + alias/streak pill
+  + share/help over the photo, Daily Bounties pill, and a glowing
+  gold chamfered HUD result card with a connector dot on the photo
+  (tap/swipe to collapse/expand). No tab bar — Garage, Leaderboard,
+  Profile, Help and Daily Bounties slide over the scanner as sheets.
+- Theme (2026-12-16, per the owner's reference screenshots): deep
+  navy/black, mint primary, gold/amber secondary, cyan + pink
+  accents, heavy tight numerals, HUD glows. This reverses the
+  previous quiet theme for this app; branding stays ours
+  (parking-bracket logo, "Grand Vault", "Vice bonus").
 - Garage shows your real scan photos. The Vice Vehicles filter is the
   176-entry catalog (15 categories), locked silhouettes until found.
-- Leaderboard Top 50 as a quiet ranked list, referral card, tap a
-  driver to see their garage.
+- Leaderboard Top 50 ranked list, referral card, tap a driver to see
+  their garage.
 - Vehicle pages show metric specs (kg, hp, Nm, 0–100 km/h, km/h, seats),
-  the Vice match, value and bonus.
+  the Vice match, and the full value breakdown.
 - Fair play: the same vehicle can be added once per 90 seconds (checked
   by photo similarity, not by make/model/year/colour, so different cars
   of the same type scan back to back); screens, prints, toys and models
   do not count.
+
+## Score mechanics (exact)
+
+A scan's total is **base value + earned bonus rows only**, shown on
+the result card in this order (headline always full commas, e.g.
+`+$369,375`; rows abbreviated at/above $100K with up to two decimals
+trimmed — `$202.5K`, `+$101.25K` — and full commas below $100K —
+`+$50,625`, `+$15,000`):
+
+1. **Base Value** — identification/catalog estimate.
+2. **World First +50% of base** — after a real named car is
+   identified (never the offline estimate with an empty make, never
+   a demo scan), the app calls
+   `POST https://grand-vault-api.abdulrahman-apps.workers.dev/claim`
+   with `{make, model, device_id}` (stable per-install UUID). A
+   `world_first: true` answer earns the row; an unreachable/erroring
+   backend means no row and never blocks the scan. Existing garage
+   cars do not retro-claim. Correcting a vehicle to a different
+   make/model re-claims and recomputes the breakdown; the claimed
+   `make|model` key is stored on the record so the same car cannot
+   claim twice for one record.
+3. **Vice bonus +25% of base** — Vice catalog match.
+4. **Rarity** (from base value; category `Super` is always
+   Legendary): Common < $25k (no row), Rare $25k–<$60k **+$2,500**,
+   Epic $60k–<$120k **+$7,500**, Legendary ≥ $120k or Super
+   **+$15,000**.
+5. **Streak bonus** — consecutive local-calendar days with ≥1 scan,
+   stored on device. Bonus on base: 3+ days **+2%**, 7+ days **+5%**,
+   14+ days **+10%** (cap). The result card banner shows
+   `N-DAY STREAK!` and the next milestone (`2 more days to +2%`, or
+   `Max streak bonus +10%`); the top pill flame shows the current
+   streak (0 when the last scan was before yesterday).
+
+Percentages round to whole dollars. The breakdown is stored on each
+vehicle (optional fields, so older garage JSON still decodes with
+its previous total). Garage total and leaderboard use final totals.
+
+**Daily Bounties:** 3 bounties per local day, picked deterministically
+from a 9-bounty pool (scan an SUV; a red car; a car worth $50K+ base;
+a Vice vehicle; 2 cars today; a coupe/sports car — Coupes, Sports or
+Super; a car older than 2015; a sedan; a muscle car) with a seed from
+the date string, so they are the same all day and rotate daily.
+Progress comes from today's stored scans. Each completed bounty
+credits **+$1,000 once per day per bounty** (persisted credited
+keys); credits accumulate, never expire, show as a separate
+"Bounty credit" line in the garage, and are included in the garage
+total and leaderboard value. Bounties reset at local midnight.
 
 ## Identification
 
@@ -84,8 +141,8 @@ sample garage previews the garage before the first real scan.
 - `previews/` — rendered preview images using the bundled photos.
 - `codemagic.yaml` — manual-only simulator check + TestFlight workflows.
 - `PUBLISHING.md` — release checklist and the backend-proxy requirement.
-- `DESIGN_NOTES.md` — design decisions, the unslop audit/direction
-  (unslop by Damir Sokolovsky, @heydamir, CC BY 4.0) and placeholders.
+- `DESIGN_NOTES.md` — design decisions, the 2026-12-16 theme
+  reversal and mechanics, and placeholders.
 
 ## Build
 

@@ -1,8 +1,14 @@
 // Grand Vault backend tests — no Cloudflare account needed.
-// env.AI is stubbed; the Cache API rate limiter is faked where tested.
+// env.AI is stubbed, env.DB is an in-memory D1-shaped fake, and the Cache
+// API rate limiter is faked where tested.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { mapCategory, parseModelJson, sanitize } from "../src/index.js";
+import worker, {
+  mapCategory,
+  normalizeClaimPart,
+  parseModelJson,
+  sanitize,
+} from "../src/index.js";
 
 // Minimal JPEG-magic bytes (sniffer only checks the header).
 const jpeg = new Uint8Array(2048).fill(7);
@@ -189,4 +195,133 @@ test("parseModelJson survives fences and prose", () => {
   assert.deepEqual(parseModelJson('Here you go: {"a":1} hope that helps'), { a: 1 });
   assert.equal(parseModelJson("no json here"), null);
   assert.equal(parseModelJson(null), null);
+});
+
+// ------------------------------------------------------------- /claim ----
+
+// In-memory D1 fake honouring INSERT OR IGNORE on the make_model PK:
+// meta.changes is 1 only when the row was actually inserted.
+function fakeDb() {
+  const rows = new Map();
+  return {
+    rows,
+    prepare(sql) {
+      assert.match(sql, /INSERT OR IGNORE INTO claims/);
+      return {
+        bind(makeModel, deviceId, claimedAt) {
+          return {
+            run: async () => {
+              if (rows.has(makeModel)) return { meta: { changes: 0 } };
+              rows.set(makeModel, { device_id: deviceId, claimed_at: claimedAt });
+              return { meta: { changes: 1 } };
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+function claimPost(body, headers = {}) {
+  return new Request("https://x.test/claim", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+test("claim: first claim is world_first, repeats and self-reclaims are not", async () => {
+  const env = { ...envWith(""), DB: fakeDb() };
+  const first = await worker.fetch(
+    claimPost({ make: "Toyota", model: "RAV4", device_id: "dev-1" }), env, {});
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(),
+    { world_first: true, make: "toyota", model: "rav4" });
+
+  // Same device re-claiming: still false — true happens once, globally.
+  const again = await worker.fetch(
+    claimPost({ make: "Toyota", model: "RAV4", device_id: "dev-1" }), env, {});
+  assert.equal((await again.json()).world_first, false);
+
+  // Another device, same car: false.
+  const other = await worker.fetch(
+    claimPost({ make: "Toyota", model: "RAV4", device_id: "dev-2" }), env, {});
+  assert.equal((await other.json()).world_first, false);
+
+  // Different model: a fresh world first.
+  const different = await worker.fetch(
+    claimPost({ make: "Toyota", model: "Corolla", device_id: "dev-2" }), env, {});
+  assert.deepEqual(await different.json(),
+    { world_first: true, make: "toyota", model: "corolla" });
+});
+
+test("claim normalization: case, spacing and punctuation variants collide", async () => {
+  assert.equal(normalizeClaimPart("  Mercedes-Benz "), "mercedes benz");
+  assert.equal(normalizeClaimPart("F-150"), "f 150");
+  assert.equal(normalizeClaimPart("Land   Cruiser"), "land cruiser");
+  const env = { ...envWith(""), DB: fakeDb() };
+  const a = await worker.fetch(
+    claimPost({ make: "Mercedes-Benz", model: "G-Class", device_id: "d1" }), env, {});
+  assert.deepEqual(await a.json(),
+    { world_first: true, make: "mercedes benz", model: "g class" });
+  const b = await worker.fetch(
+    claimPost({ make: " MERCEDES  BENZ ", model: "g class", device_id: "d2" }), env, {});
+  assert.equal((await b.json()).world_first, false);
+});
+
+test("claim validation: bad input is 400, wrong method 405, missing DB 503", async () => {
+  const env = { ...envWith(""), DB: fakeDb() };
+  const bad = [
+    "not json",
+    "{}",
+    "[]",
+    JSON.stringify({ make: "", model: "RAV4", device_id: "d" }),
+    JSON.stringify({ make: "   ", model: "RAV4", device_id: "d" }),
+    JSON.stringify({ make: "Toyota", model: "RAV4" }), // no device_id
+    JSON.stringify({ make: "Toyota", model: "RAV4", device_id: "" }),
+    JSON.stringify({ make: 42, model: "RAV4", device_id: "d" }),
+    JSON.stringify({ make: "x".repeat(81), model: "RAV4", device_id: "d" }),
+    JSON.stringify({ make: "Toyota", model: "x".repeat(81), device_id: "d" }),
+    JSON.stringify({ make: "Toyota", model: "RAV4", device_id: "x".repeat(129) }),
+    JSON.stringify({ make: "!!!", model: "RAV4", device_id: "d" }), // normalizes empty
+  ];
+  for (const body of bad) {
+    const res = await worker.fetch(claimPost(body), env, {});
+    assert.equal(res.status, 400, body);
+    assert.equal((await res.json()).error, "bad_input");
+  }
+  const get = await worker.fetch(new Request("https://x.test/claim"), env, {});
+  assert.equal(get.status, 405);
+  const noDb = await worker.fetch(
+    claimPost({ make: "Toyota", model: "RAV4", device_id: "d" }),
+    envWith(""), {});
+  assert.equal(noDb.status, 503);
+});
+
+test("claim rate limit: 429 once the daily claim counter is full", async () => {
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      match: async (req) => {
+        const v = store.get(req.url);
+        return v === undefined ? undefined : new Response(v);
+      },
+      put: async (req, res) => store.set(req.url, await res.text()),
+    },
+  };
+  try {
+    const env = { ...envWith(""), DB: fakeDb(), CLAIM_RATE_LIMIT_PER_DAY: "2" };
+    const call = (model) =>
+      worker.fetch(
+        claimPost({ make: "Ford", model, device_id: "d" },
+                  { "cf-connecting-ip": "203.0.113.10" }),
+        env, {});
+    assert.equal((await call("F-150")).status, 200);
+    assert.equal((await call("Mustang")).status, 200);
+    const third = await call("Bronco");
+    assert.equal(third.status, 429);
+    assert.equal((await third.json()).error, "rate_limited");
+  } finally {
+    delete globalThis.caches;
+  }
 });

@@ -17,11 +17,13 @@ struct LeaderboardSheet: View {
             Theme.bg.ignoresSafeArea()
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
-                    Image(systemName: "trophy")
-                        .font(.system(size: 17, weight: .regular))
-                        .foregroundStyle(Theme.textSecondary)
+                    Image(systemName: "trophy.fill")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(Theme.gold)
+                        .shadow(color: Theme.gold.opacity(0.5), radius: 6)
                     Text("Leaderboard")
-                        .font(Theme.font(22, .medium))
+                        .font(Theme.display(26, .heavy))
+                        .tracking(-0.5)
                         .foregroundStyle(Theme.textPrimary)
                     Spacer()
                     CloseButton { dismiss() }
@@ -36,7 +38,7 @@ struct LeaderboardSheet: View {
                         referralCard
 
                         Text("Top 50")
-                            .font(Theme.font(17, .medium))
+                            .font(Theme.display(20, .heavy))
                             .foregroundStyle(Theme.textPrimary)
                             .padding(.top, 8)
                         HStack(spacing: 12) {
@@ -45,8 +47,8 @@ struct LeaderboardSheet: View {
                             Spacer()
                             Text("Value")
                         }
-                        .font(Theme.font(12))
-                        .foregroundStyle(Theme.textMuted)
+                        .font(Theme.font(12, .bold))
+                        .foregroundStyle(Theme.cyan)
 
                         LazyVStack(spacing: 0) {
                             ForEach(top50) { entry in
@@ -80,12 +82,12 @@ struct LeaderboardSheet: View {
         if let me, me.valueUSD > 0, let rank = store.rank(of: me, in: board) {
             HStack(spacing: 16) {
                 Text("#\(rank)")
-                    .font(Theme.mono(17, .medium))
-                    .foregroundStyle(Theme.accent)
+                    .font(Theme.display(20, .heavy))
+                    .foregroundStyle(Theme.gold)
                     .frame(width: 40, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(me.alias)
-                        .font(Theme.mono(15))
+                        .font(Theme.font(16, .bold))
                         .foregroundStyle(Theme.textPrimary)
                     Text("Your garage · \(Theme.money(me.valueUSD))")
                         .font(Theme.font(13))
@@ -94,7 +96,10 @@ struct LeaderboardSheet: View {
                 Spacer()
             }
             .padding(16)
-            .cardSurface()
+            .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius)
+                .stroke(Theme.mint.opacity(0.6), lineWidth: 1.5))
+            .shadow(color: Theme.mint.opacity(0.25), radius: 12)
         } else {
             PrimaryButton(title: "Scan your first vehicle") { dismiss() }
         }
@@ -112,9 +117,9 @@ struct LeaderboardSheet: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "person.badge.plus")
-                            .font(.system(size: 17, weight: .regular))
-                            .foregroundStyle(Theme.textSecondary)
-                        Text("Refer").font(Theme.font(15, .medium))
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(Theme.gold)
+                        Text("Refer").font(Theme.font(15, .bold))
                     }
                     .foregroundStyle(Theme.textPrimary)
                     .padding(.horizontal, 16)
@@ -132,8 +137,8 @@ struct LeaderboardSheet: View {
     }
 }
 
-/// Quiet list row: mono rank column, driver, mono value.
-/// Top 3 rank numerals are tinted; nothing is filled or striped.
+/// Ranked row: heavy rank numeral (gold/silver/bronze for the top
+/// 3), driver, mint value. Your row is mint-tinted.
 struct LeaderboardRow: View {
     let entry: LeaderboardEntry
     let rank: Int
@@ -150,21 +155,21 @@ struct LeaderboardRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Text("\(rank)")
-                .font(Theme.mono(14, rank <= 3 ? .medium : .regular))
+                .font(Theme.display(rank <= 3 ? 18 : 15, .heavy))
                 .foregroundStyle(rankColor)
                 .frame(width: 40, alignment: .leading)
             Text(entry.alias + (entry.isYou ? " (you)" : ""))
-                .font(Theme.mono(14))
+                .font(Theme.font(14, .bold))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
             Spacer()
             Text(Theme.moneyShort(entry.valueUSD))
-                .font(Theme.mono(14))
-                .foregroundStyle(Theme.textPrimary)
+                .font(Theme.display(16, .heavy))
+                .foregroundStyle(entry.isYou ? Theme.mint : Theme.textPrimary)
         }
         .padding(.horizontal, 12)
         .frame(height: 52)
-        .background(entry.isYou ? Theme.raised : Color.clear)
+        .background(entry.isYou ? Theme.mint.opacity(0.14) : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
     }
 }

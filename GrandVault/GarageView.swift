@@ -25,7 +25,32 @@ struct GarageSheet: View {
                     Spacer()
                 }
                 .padding(.horizontal, Theme.pagePadding)
-                .padding(.bottom, 16)
+                .padding(.bottom, 12)
+
+                if store.bountyCreditUSD > 0 && !store.isShowingSample {
+                    HStack(spacing: 8) {
+                        Image(systemName: "target")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Theme.gold)
+                        Text("Bounty credit")
+                            .font(Theme.font(14, .bold))
+                            .foregroundStyle(Theme.textSecondary)
+                        Spacer()
+                        Text("+" + Theme.money(store.bountyCreditUSD))
+                            .font(Theme.display(16, .heavy))
+                            .foregroundStyle(Theme.gold)
+                        Text("included in total")
+                            .font(Theme.font(12, .bold))
+                            .foregroundStyle(Theme.textMuted)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 42)
+                    .background(RoundedRectangle(cornerRadius: Theme.controlRadius).fill(Theme.card))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius)
+                        .stroke(Theme.gold.opacity(0.45), lineWidth: 1))
+                    .padding(.horizontal, Theme.pagePadding)
+                    .padding(.bottom, 14)
+                }
 
                 if filter == .all {
                     allGrid
@@ -70,15 +95,15 @@ struct GarageSheet: View {
                     if store.isShowingSample {
                         HStack(spacing: 8) {
                             Image(systemName: "eye")
-                                .font(.system(size: 17, weight: .regular))
-                                .foregroundStyle(Theme.textMuted)
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundStyle(Theme.cyan)
                             Text("Sample garage preview. Scan a real vehicle to start yours")
                                 .font(Theme.font(13))
                                 .foregroundStyle(Theme.textSecondary)
                             Spacer()
                             Button("Hide") { store.showSampleGarage = false }
-                                .font(Theme.font(13, .medium))
-                                .foregroundStyle(Theme.textPrimary)
+                                .font(Theme.font(13, .bold))
+                                .foregroundStyle(Theme.mint)
                         }
                         .padding(.horizontal, 20)
                         .padding(.bottom, 12)
@@ -106,11 +131,11 @@ struct GarageSheet: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Vice Vehicles")
-                        .font(Theme.font(17, .medium))
+                        .font(Theme.display(19, .heavy))
                         .foregroundStyle(Theme.textPrimary)
                     Text("\(store.foundViceIDs.count)/176 found")
-                        .font(Theme.mono(13))
-                        .foregroundStyle(Theme.textMuted)
+                        .font(Theme.font(13, .bold))
+                        .foregroundStyle(Theme.pink)
                 }
                 Spacer()
                 Menu {
@@ -122,7 +147,7 @@ struct GarageSheet: View {
                 } label: {
                     HStack(spacing: 8) {
                         Text("Category")
-                            .font(Theme.font(14, .medium))
+                            .font(Theme.font(14, .bold))
                         Image(systemName: "chevron.down")
                             .font(.system(size: 12, weight: .regular))
                             .foregroundStyle(Theme.textSecondary)
@@ -158,11 +183,11 @@ struct GarageSheet: View {
                             } header: {
                                 HStack {
                                     Text(category.name)
-                                        .font(Theme.font(15, .medium))
+                                        .font(Theme.font(16, .bold))
                                         .foregroundStyle(Theme.textPrimary)
                                     Text("\(ViceCatalog.all.filter { $0.category == category.name && store.foundViceIDs.contains($0.id) }.count)/\(category.count)")
-                                        .font(Theme.mono(12))
-                                        .foregroundStyle(Theme.textMuted)
+                                        .font(Theme.font(12, .bold))
+                                        .foregroundStyle(Theme.cyan)
                                     Spacer()
                                 }
                                 .padding(.horizontal, 20)
@@ -187,26 +212,36 @@ struct GarageCard: View {
     let vehicle: ScannedVehicle
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VehiclePhotoView(vehicle: vehicle)
-                .frame(height: 120)
+        VStack(alignment: .leading, spacing: 7) {
+            VehiclePhotoView(vehicle: vehicle, cornerRadius: 12)
+                .frame(height: 112)
                 .frame(maxWidth: .infinity)
             Text(vehicle.title)
-                .font(Theme.font(15, .medium))
+                .font(Theme.font(15, .bold))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
             Text(vehicle.category + (vehicle.isDemo ? " · Demo" : ""))
-                .font(Theme.font(13))
-                .foregroundStyle(Theme.textSecondary)
+                .font(Theme.font(13, .bold))
+                .foregroundStyle(Theme.cyan)
             Text(Theme.money(vehicle.totalValueUSD))
-                .font(Theme.mono(15, .medium))
-                .foregroundStyle(Theme.textPrimary)
+                .font(Theme.display(18, .heavy))
+                .tracking(-0.5)
+                .foregroundStyle(Theme.mint)
             if vehicle.viceBonusUSD > 0 {
                 ViceBonusText(bonusUSD: vehicle.viceBonusUSD)
             }
+            if let tier = vehicle.rarityTier {
+                Text("\(tier) rarity")
+                    .font(Theme.font(12, .bold))
+                    .foregroundStyle(Theme.goldPale)
+            }
         }
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius)
+            .stroke(Theme.hairline, lineWidth: 1))
     }
 }
 
@@ -218,21 +253,25 @@ struct ViceCard: View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topTrailing) {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(Theme.raised)
+                    .fill(LinearGradient(colors: [Theme.raised, Theme.navyCard],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(height: 104)
+                    .overlay(RoundedRectangle(cornerRadius: 12)
+                        .stroke(found ? Theme.mint.opacity(0.55) : Theme.hairline,
+                                lineWidth: 1.2))
                 VehicleSilhouette(category: vice.category, found: found)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 20)
                     .frame(height: 104)
                 if !found {
-                    Image(systemName: "lock")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(Theme.textMuted)
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.gold)
                         .padding(12)
                 }
             }
             Text(vice.fictionalName)
-                .font(Theme.font(15, .medium))
+                .font(Theme.font(15, .bold))
                 .foregroundStyle(found ? Theme.textPrimary : Theme.textSecondary)
                 .lineLimit(1)
             Text(vice.realName)
@@ -267,7 +306,7 @@ struct VicePreviewOverlay: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(vice.fictionalName)
-                        .font(Theme.font(22, .medium))
+                        .font(Theme.display(24, .heavy))
                         .foregroundStyle(Theme.textPrimary)
                     Text(vice.realName)
                         .font(Theme.font(15))
@@ -287,8 +326,8 @@ struct VicePreviewOverlay: View {
                             Text("Garage value").foregroundStyle(Theme.textSecondary)
                             Spacer()
                             Text(Theme.money(found.totalValueUSD))
-                                .font(Theme.mono(16, .medium))
-                                .foregroundStyle(Theme.textPrimary)
+                                .font(Theme.display(18, .heavy))
+                                .foregroundStyle(Theme.mint)
                         }
                         HStack {
                             Text("Scanned").foregroundStyle(Theme.textSecondary)
@@ -310,7 +349,9 @@ struct VicePreviewOverlay: View {
                 .background(Theme.card)
             }
             .clipShape(RoundedRectangle(cornerRadius: Theme.sheetRadius))
-            .overlay(RoundedRectangle(cornerRadius: Theme.sheetRadius).stroke(Theme.hairline, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.sheetRadius)
+                .stroke(Theme.cyan.opacity(0.5), lineWidth: 1.5))
+            .shadow(color: Theme.cyan.opacity(0.25), radius: 18)
             .padding(.horizontal, Theme.pagePadding)
         }
     }

@@ -13,8 +13,32 @@ final class AppStore: ObservableObject {
     }
     @Published var referralBonusClaimed: Bool = false
 
+    // MARK: Streak / bounties / device (2026-12-16 mechanics)
+    /// Consecutive local-calendar days with at least one scan,
+    /// as of `lastScanDayKey`. Use `currentStreak` for display:
+    /// a streak whose last scan was before yesterday reads as 0.
+    @Published var streakDays: Int = 0
+    @Published var lastScanDayKey: String?
+    /// Accumulated Daily Bounty credit (+$1,000 per completed
+    /// bounty, once per day per bounty). Included in the garage
+    /// total and leaderboard; never expires.
+    @Published var bountyCreditUSD: Int = 0
+    /// "yyyy-MM-dd|bountyID" keys already credited.
+    @Published var creditedBountyKeys: Set<String> = []
+
     private let profileKey = "driverProfile"
     private let garageKey = "garageVehicles"
+
+    /// Stable per-install UUID sent with World First claims so the
+    /// backend can tell claimants apart. Not an account id.
+    var deviceID: String {
+        if let existing = UserDefaults.standard.string(forKey: "deviceID") {
+            return existing
+        }
+        let fresh = UUID().uuidString
+        UserDefaults.standard.set(fresh, forKey: "deviceID")
+        return fresh
+    }
 
     init() {
         if let data = UserDefaults.standard.data(forKey: profileKey),
@@ -29,7 +53,90 @@ final class AppStore: ObservableObject {
             showSampleGarage = UserDefaults.standard.bool(forKey: "showSampleGarage")
         }
         referralBonusClaimed = UserDefaults.standard.bool(forKey: "referralBonusClaimed")
+        streakDays = UserDefaults.standard.integer(forKey: "streakDays")
+        lastScanDayKey = UserDefaults.standard.string(forKey: "lastScanDayKey")
+        bountyCreditUSD = UserDefaults.standard.integer(forKey: "bountyCreditUSD")
+        creditedBountyKeys = Set(UserDefaults.standard.stringArray(forKey: "creditedBountyKeys") ?? [])
+        // Credit any of today's bounties already completed by scans
+        // stored before this launch (e.g. first launch after update).
+        evaluateBounties()
     }
+
+    // MARK: - Streak
+
+    /// Streak to display: the stored count if the last scan was
+    /// today or yesterday, otherwise 0 (stale until the next scan).
+    var currentStreak: Int {
+        guard let lastScanDayKey else { return 0 }
+        let today = DayKey.today
+        if lastScanDayKey == today { return streakDays }
+        let yesterday = DayKey.string(
+            for: Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date())
+        return lastScanDayKey == yesterday ? streakDays : 0
+    }
+
+    /// Record a scan today and return the streak length including
+    /// today: same day keeps the count, yesterday + today
+    /// increments, any longer gap (or first scan) resets to 1.
+    @discardableResult
+    func recordScanDay() -> Int {
+        let today = DayKey.today
+        if lastScanDayKey == today {
+            if streakDays < 1 { streakDays = 1 }
+        } else {
+            let yesterday = DayKey.string(
+                for: Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date())
+            streakDays = (lastScanDayKey == yesterday) ? streakDays + 1 : 1
+            lastScanDayKey = today
+        }
+        UserDefaults.standard.set(streakDays, forKey: "streakDays")
+        UserDefaults.standard.set(lastScanDayKey, forKey: "lastScanDayKey")
+        return streakDays
+    }
+
+    // MARK: - Daily Bounties
+
+    var todaysScans: [ScannedVehicle] {
+        let today = DayKey.today
+        return garage.filter { DayKey.string(for: $0.scannedAt) == today }
+    }
+
+    struct BountyState: Identifiable {
+        var id: String { bounty.id }
+        let bounty: Bounty
+        let progress: Int
+        var isComplete: Bool { progress >= bounty.target }
+    }
+
+    var todaysBounties: [BountyState] {
+        let scans = todaysScans
+        return Bounty.forDay(DayKey.today).map { bounty in
+            BountyState(bounty: bounty,
+                        progress: min(bounty.progress(scans), bounty.target))
+        }
+    }
+
+    var completedBountyCount: Int { todaysBounties.filter { $0.isComplete }.count }
+
+    /// Credit +$1,000 for each of today's bounties that is complete
+    /// and not yet credited today. Called after every add/correction
+    /// and on launch; the persisted credited keys make it idempotent.
+    func evaluateBounties() {
+        let today = DayKey.today
+        var changed = false
+        for state in todaysBounties where state.isComplete {
+            let key = "\(today)|\(state.bounty.id)"
+            if creditedBountyKeys.insert(key).inserted {
+                bountyCreditUSD += Bounty.rewardUSD
+                changed = true
+            }
+        }
+        if changed {
+            UserDefaults.standard.set(bountyCreditUSD, forKey: "bountyCreditUSD")
+            UserDefaults.standard.set(Array(creditedBountyKeys), forKey: "creditedBountyKeys")
+        }
+    }
+
 
     // MARK: - Sign in / out
 
@@ -78,8 +185,16 @@ final class AppStore: ObservableObject {
 
     var isShowingSample: Bool { garage.isEmpty && showSampleGarage }
 
-    var garageTotalUSD: Int { garage.reduce(0) { $0 + $1.totalValueUSD } }
-    var displayedTotalUSD: Int { displayedGarage.reduce(0) { $0 + $1.totalValueUSD } }
+    /// Final totals: vehicle totals (base + earned bonus rows)
+    /// plus accumulated bounty credit.
+    var garageTotalUSD: Int {
+        garage.reduce(0) { $0 + $1.totalValueUSD } + bountyCreditUSD
+    }
+    var displayedTotalUSD: Int {
+        isShowingSample
+            ? displayedGarage.reduce(0) { $0 + $1.totalValueUSD }
+            : garageTotalUSD
+    }
 
     var foundViceIDs: Set<String> {
         Set(displayedGarage.compactMap { $0.viceID })
@@ -106,12 +221,15 @@ final class AppStore: ObservableObject {
     func add(_ vehicle: ScannedVehicle) {
         garage.insert(vehicle, at: 0)
         if showSampleGarage { showSampleGarage = false }
+        evaluateBounties()
     }
 
     func replace(_ vehicle: ScannedVehicle) {
         if let idx = garage.firstIndex(where: { $0.id == vehicle.id }) {
             garage[idx] = vehicle
         }
+        // A correction can complete a bounty (e.g. corrected to an SUV).
+        evaluateBounties()
     }
 
     func delete(_ vehicle: ScannedVehicle) {

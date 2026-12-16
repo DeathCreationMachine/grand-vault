@@ -2,42 +2,54 @@ import SwiftUI
 
 // MARK: - Logo
 
-/// Flat mark: dark tile, hairline border, amber parking-bay brackets.
-/// Wordmark in medium sentence case, no gradient text.
+/// Our mark: navy tile with a cyan-to-pink gradient edge and the
+/// parking-bracket glyph in mint. Wordmark heavy white over a
+/// tracked cyan subtitle.
 struct LogoView: View {
     var compact: Bool = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            LogoTile(size: compact ? 36 : 44)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 10) {
+            LogoTile(size: compact ? 38 : 52)
+            VStack(alignment: .leading, spacing: 1) {
                 Text("Grand Vault")
-                    .font(Theme.font(compact ? 16 : 18, .medium))
+                    .font(Theme.display(compact ? 17 : 24, .heavy))
+                    .tracking(-0.5)
                     .foregroundStyle(Theme.textPrimary)
-                Text("Street scanner")
-                    .font(Theme.font(compact ? 12 : 13))
-                    .foregroundStyle(Theme.textMuted)
+                    .lineLimit(1)
+                    .fixedSize()
+                Text("STREET SCANNER")
+                    .font(Theme.font(compact ? 8 : 11, .bold))
+                    .tracking(compact ? 1.2 : 3)
+                    .foregroundStyle(Theme.cyan)
+                    .lineLimit(1)
+                    .fixedSize()
             }
         }
     }
 }
 
 struct LogoTile: View {
-    var size: CGFloat = 44
+    var size: CGFloat = 52
     var body: some View {
-        RoundedRectangle(cornerRadius: 12)
-            .fill(Theme.card)
+        RoundedRectangle(cornerRadius: size * 0.28)
+            .fill(LinearGradient(colors: [Theme.raised, Theme.navyCard],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
             .frame(width: size, height: size)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.hairline, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.28)
+                .stroke(LinearGradient(colors: [Theme.cyan, Theme.pink],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 2))
             .overlay {
-                ScanBracketIcon(color: Theme.accent, lineWidth: max(2, size * 0.055))
-                    .frame(width: size * 0.56, height: size * 0.56)
+                ScanBracketIcon(color: Theme.mint, lineWidth: max(2, size * 0.06))
+                    .frame(width: size * 0.58, height: size * 0.58)
             }
+            .shadow(color: Theme.cyan.opacity(0.35), radius: 8)
     }
 }
 
 /// Four L-shaped parking-bay corner brackets around a centre dot.
-/// The signature detail: scanner viewport and logo glyph only.
+/// The signature detail: scanner framing brackets and logo glyph.
 struct ScanBracketIcon: View {
     var color: Color = Theme.textPrimary
     var lineWidth: CGFloat = 2.5
@@ -72,10 +84,10 @@ struct CloseButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.system(size: 13, weight: .regular))
-                .foregroundStyle(Theme.textSecondary)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Theme.textPrimary)
                 .frame(width: 36, height: 36)
-                .background(Circle().fill(Theme.card))
+                .background(Circle().fill(Theme.raised))
                 .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
         }
         .buttonStyle(PressButtonStyle())
@@ -91,14 +103,16 @@ struct SheetHeader: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             Text(title)
-                .font(Theme.font(22, .medium))
+                .font(Theme.display(24, .heavy))
+                .tracking(-0.5)
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
             Spacer()
             if let trailing {
                 Text(trailing)
-                    .font(Theme.mono(16, .medium))
-                    .foregroundStyle(Theme.textPrimary)
+                    .font(Theme.display(19, .heavy))
+                    .tracking(-0.5)
+                    .foregroundStyle(Theme.mint)
             }
             CloseButton(action: onClose)
         }
@@ -116,10 +130,10 @@ struct IconCircleButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 17, weight: .regular))
-                .foregroundStyle(Theme.textSecondary)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(Theme.textPrimary)
                 .frame(width: diameter, height: diameter)
-                .background(Circle().fill(Theme.card))
+                .background(Circle().fill(Theme.pillBg))
                 .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
         }
         .buttonStyle(PressButtonStyle())
@@ -128,8 +142,8 @@ struct IconCircleButton: View {
 
 // MARK: - Buttons
 
-/// Primary: off-white fill, dark text. Secondary: raised surface, hairline.
-/// Radius 12 — not everything is a pill.
+/// Primary: mint fill, dark text, soft mint glow. Secondary: navy
+/// raised surface with a cyan hairline.
 struct PrimaryButton: View {
     let title: String
     var systemName: String?
@@ -140,15 +154,16 @@ struct PrimaryButton: View {
             HStack(spacing: 8) {
                 if let systemName {
                     Image(systemName: systemName)
-                        .font(.system(size: 17, weight: .regular))
+                        .font(.system(size: 17, weight: .bold))
                 }
-                Text(title).font(Theme.font(16, .medium))
+                Text(title).font(Theme.font(17, .bold))
             }
             .foregroundStyle(Theme.onPrimary)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .frame(height: 54)
             .background(RoundedRectangle(cornerRadius: Theme.controlRadius)
-                .fill(Theme.textPrimary))
+                .fill(Theme.mint))
+            .shadow(color: Theme.mint.opacity(0.35), radius: 12)
         }
         .buttonStyle(PressButtonStyle())
     }
@@ -164,21 +179,21 @@ struct SecondaryButton: View {
             HStack(spacing: 8) {
                 if let systemName {
                     Image(systemName: systemName)
-                        .font(.system(size: 17, weight: .regular))
-                        .foregroundStyle(Theme.textSecondary)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Theme.cyan)
                 }
-                Text(title).font(Theme.font(16, .medium))
+                Text(title).font(Theme.font(16, .bold))
             }
             .foregroundStyle(Theme.textPrimary)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .frame(height: 54)
             .raisedSurface()
         }
         .buttonStyle(PressButtonStyle())
     }
 }
 
-/// Filter selection is a surface step, not a coloured fill.
+/// Filter: selected is a mint pill with dark text.
 struct FilterButton: View {
     let title: String
     let selected: Bool
@@ -187,43 +202,128 @@ struct FilterButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(Theme.font(15, selected ? .medium : .regular))
-                .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
-                .padding(.horizontal, 16)
-                .frame(height: 40)
-                .background(RoundedRectangle(cornerRadius: Theme.controlRadius)
-                    .fill(selected ? Theme.raised : Theme.card))
-                .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius)
-                    .stroke(Theme.hairline, lineWidth: 1))
+                .font(Theme.font(15, .bold))
+                .foregroundStyle(selected ? Theme.onPrimary : Theme.textSecondary)
+                .padding(.horizontal, 18)
+                .frame(height: 42)
+                .background(Capsule().fill(selected ? Theme.mint : Theme.card))
+                .overlay(Capsule().stroke(selected ? Color.clear : Theme.hairline, lineWidth: 1))
+                .shadow(color: selected ? Theme.mint.opacity(0.30) : .clear, radius: 8)
         }
         .buttonStyle(PressButtonStyle())
     }
 }
 
-/// Bonus is quiet amber mono text, no pill, no gradient.
+/// Vice bonus in pink, matching the result-card row.
 struct ViceBonusText: View {
     let bonusUSD: Int
     var body: some View {
         Text("+\(Theme.money(bonusUSD)) Vice bonus")
-            .font(Theme.mono(13))
-            .foregroundStyle(Theme.accent)
+            .font(Theme.font(13, .bold))
+            .foregroundStyle(Theme.pink)
     }
 }
 
-/// Category is quiet text. Sentence case, no tracked uppercase tag.
+/// Category in cyan.
 struct CategoryLabel: View {
     let category: String
     var body: some View {
         Text(category)
-            .font(Theme.font(13))
-            .foregroundStyle(Theme.textSecondary)
+            .font(Theme.font(13, .bold))
+            .foregroundStyle(Theme.cyan)
+    }
+}
+
+// MARK: - Score breakdown rows + streak banner
+
+/// Breakdown rows in fixed order: Base Value, World First,
+/// Vice bonus, Rarity, Streak bonus. Only earned rows show.
+/// Amounts use the abbreviated row format; the headline total
+/// elsewhere always shows full commas.
+struct BreakdownRows: View {
+    let vehicle: ScannedVehicle
+    var compact: Bool = false
+
+    var body: some View {
+        VStack(spacing: compact ? 7 : 10) {
+            row(icon: "car", label: "Base Value",
+                amount: Theme.moneyRow(vehicle.valueUSD), color: Theme.textPrimary)
+            if let bonus = vehicle.worldFirstBonusUSD, bonus > 0 {
+                row(icon: "trophy.fill", label: "World First",
+                    amount: "+" + Theme.moneyRow(bonus), color: Theme.gold)
+            }
+            if vehicle.viceBonusUSD > 0 {
+                row(icon: "gamecontroller.fill", label: "Vice bonus",
+                    amount: "+" + Theme.moneyRow(vehicle.viceBonusUSD), color: Theme.pink)
+            }
+            if let bonus = vehicle.rarityBonusUSD, bonus > 0, let tier = vehicle.rarityTier {
+                row(icon: "diamond.fill", label: "\(tier) Rarity",
+                    amount: "+" + Theme.moneyRow(bonus), color: Theme.goldPale)
+            }
+            if let bonus = vehicle.streakBonusUSD, bonus > 0 {
+                row(icon: "flame.fill", label: "Streak bonus",
+                    amount: "+" + Theme.moneyRow(bonus), color: Theme.flame)
+            }
+        }
+    }
+
+    private func row(icon: String, label: String, amount: String, color: Color) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: compact ? 15 : 17, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 24)
+            Text(label)
+                .font(Theme.font(compact ? 15 : 16, .bold))
+                .foregroundStyle(color)
+            Spacer()
+            Text(amount)
+                .font(Theme.display(compact ? 16 : 18, .heavy))
+                .tracking(-0.5)
+                .foregroundStyle(color)
+        }
+    }
+}
+
+/// Brown/amber streak banner: big flame, "N-DAY STREAK!", next
+/// milestone ("2 more days to +2%" / "Max streak bonus +10%").
+struct StreakBanner: View {
+    let days: Int
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 32, weight: .bold))
+                .foregroundStyle(LinearGradient(
+                    colors: [Theme.gold, Theme.flame],
+                    startPoint: .top, endPoint: .bottom))
+                .shadow(color: Theme.flame.opacity(0.6), radius: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(days)-DAY STREAK!")
+                    .font(Theme.display(20, .heavy))
+                    .italic()
+                    .tracking(-0.5)
+                    .foregroundStyle(Theme.textPrimary)
+                Text(ScoreEngine.streakBannerSubtitle(days: days))
+                    .font(Theme.font(15, .bold))
+                    .foregroundStyle(Theme.gold)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 14)
+            .fill(LinearGradient(colors: [Theme.streakBrown,
+                                          Color(red: 0.078, green: 0.043, blue: 0.024)],
+                                 startPoint: .leading, endPoint: .trailing)))
+        .overlay(RoundedRectangle(cornerRadius: 14)
+            .stroke(Theme.flame.opacity(0.45), lineWidth: 1))
     }
 }
 
 // MARK: - Viewport brackets
 
-/// Parking-bay corner brackets. Off-white while framing; they turn
-/// amber on lock. `inset` tightens them while the button is held.
+/// Parking-bay corner brackets. Cyan while framing; mint on lock. `inset` tightens them while the button is held.
 struct CornerBrackets: View {
     var inset: CGFloat = 16
     var arm: CGFloat = 32
@@ -232,7 +332,7 @@ struct CornerBrackets: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            let color = locked ? Theme.accent : Theme.textPrimary
+            let color = locked ? Theme.mint : Theme.cyan
             bracket(x: inset, y: inset, flipX: false, flipY: false, color: color)
             bracket(x: w - inset - arm, y: inset, flipX: true, flipY: false, color: color)
             bracket(x: inset, y: h - inset - arm, flipX: false, flipY: true, color: color)
@@ -258,8 +358,8 @@ struct CornerBrackets: View {
 // MARK: - Vehicle silhouettes (Vice catalog / fallbacks)
 
 /// Flat side-profile silhouette per category, drawn as a filled path.
-/// Locked Vice entries render it muted grey; found entries in primary
-/// text colour on the raised surface. No gradient fill.
+/// Locked Vice entries render it muted; found entries in mint
+/// on the raised surface.
 struct VehicleSilhouette: View {
     let category: String
     var found: Bool = false
@@ -267,7 +367,7 @@ struct VehicleSilhouette: View {
     var body: some View {
         Canvas { context, size in
             let path = Self.path(category: category, in: size)
-            context.fill(path, with: .color(found ? Theme.textPrimary : Theme.textMuted))
+            context.fill(path, with: .color(found ? Theme.mint : Theme.textMuted))
             // Wheels cut out in the surface colour behind the silhouette.
             for cx in Self.wheelCenters(category: category) {
                 let r = size.height * 0.11
@@ -393,8 +493,8 @@ struct ReferralExpandView: View {
                     Haptics.tick()
                 } label: {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 17, weight: .regular))
-                        .foregroundStyle(copied ? Theme.success : Theme.textSecondary)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(copied ? Theme.mint : Theme.cyan)
                         .frame(width: 44, height: 44)
                         .raisedSurface()
                 }
@@ -402,8 +502,8 @@ struct ReferralExpandView: View {
                 .accessibilityLabel("Copy referral link")
                 ShareLink(item: link) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 17, weight: .regular))
-                        .foregroundStyle(Theme.textSecondary)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Theme.cyan)
                         .frame(width: 44, height: 44)
                         .raisedSurface()
                 }

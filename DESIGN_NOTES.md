@@ -1,10 +1,73 @@
 # Grand Vault — Design Notes
 
-Clean-room rebuild as a faithful car **scanner**: structure, layout and
-flow follow the reference site's recon; name, logo, art and copy are
-original. All v1 game elements were removed — the only score is total
-garage dollar value. Sheets slide over the scanner home; there is no
-tab bar.
+## Reference rework (2026-12-16) — current direction
+
+The owner supplied reference screenshots of the scanner result screen
+(expanded and collapsed) and asked for the UI, UX, theme and
+technical mechanics to match. This **reverses the previous quiet
+"unslop" theme for this app** (kept below as history). Branding stays
+ours throughout: app name "Grand Vault", parking-bracket logo mark +
+wordmark, bonus row labelled "Vice bonus"; no reference name, logo
+or artwork anywhere.
+
+### Theme
+
+Deep navy/black (`#040B16` bg, `#030912` control bar, `#071222` HUD
+card), mint `#5FF2B6` primary, gold `#F6B63E` secondary, cyan
+`#4DDBF2` + pink `#F58AC4` accents, flame orange for streaks.
+Heavy SF Rounded display numerals/headlines with tight tracking,
+bold UI text. Glows on the result-card border and centre button;
+chamfered-corner HUD cards (result, vehicle-detail breakdown) with a
+stepped top notch; cyan-to-pink gradient ring on the centre scan
+button and logo tile edge. Tokens live in `Theme.swift` (legacy
+token names kept, so every screen re-themed together).
+
+### Scanner layout
+
+Full-bleed camera/photo over the top ~72% of the screen (no band or
+card), navy control bar below. Over the photo: logo + wordmark
+top-left; dark alias pill (`Driver-XXXX` + divider + flame + streak
+count); circular share/download + help buttons top-right; "Daily
+Bounties" pill (target icon, divider, cyan `n/3`, chevron) opening
+the bounties sheet. Result: cyan ring dot on the photo (~62% x) with
+a connector line down to the card. Expanded card: green check +
+"Added to garage" in mint, car name large bold white, huge mint
+`+$369,375`-style headline, divider, breakdown rows with small icons
+(car / gold trophy / pink gamepad / pale-gold diamond / orange
+flame), brown/amber streak banner (`N-DAY STREAK!`, next milestone),
+"Not this vehicle?" link, close affordance. Collapsed: compact dark
+rounded card, check + name + large grey-mint total, connector still
+shown. Tap/swipe toggles expand/collapse; tapping the centre button
+dismisses (holding it starts the next scan). Bottom bar: gold trophy
+Leaderboard circle left, huge mint centre circle with gradient ring
+(scan brackets, dark check on success) and the hold/identify
+percentage under it, Garage circle right, labels under the sides,
+Photo/Demo scan links below. Garage, leaderboard, detail, profile,
+landing/sign-in, help, correction picker and the new bounties sheet
+all carry the same theme.
+
+### Mechanics (real)
+
+Exact numbers are documented in README "Score mechanics" and in
+`Models.swift` (`ScoreEngine`, `Bounty`): total = base + earned rows
+only (World First +50% via backend `POST /claim`, Vice bonus +25%,
+rarity +$2,500/+$7,500/+$15,000, streak +2%/+5%/+10% at 3/7/14
+days); Daily Bounties are 3 deterministic per local date from a
+9-bounty pool, +$1,000 credit each once per day per bounty,
+accumulated into the garage total/leaderboard with a separate
+"Bounty credit" line. Breakdown fields on `ScannedVehicle` are
+optional, so pre-rework garage JSON decodes with its old total.
+
+### Placeholders (unchanged)
+
+Seeded Top 50 leaderboard and simulated referral credit are still
+placeholders; World First, streaks and bounties are real (World
+First depends on the `/claim` endpoint being deployed — until then
+it simply earns no row). Values/specs remain AI/catalog estimates.
+
+---
+
+## History: clean-room scanner + unslop pass (superseded 2026-12-16)
 
 ## Unslop pass (v3)
 

@@ -22,23 +22,34 @@ struct ProfileSheet: View {
                 ScrollView {
                     VStack(spacing: 20) {
                         Image(systemName: store.profile?.provider == .apple
-                              ? "apple.logo" : "person.crop.circle")
-                            .font(.system(size: 32, weight: .regular))
-                            .foregroundStyle(Theme.textSecondary)
-                            .frame(width: 80, height: 80)
+                              ? "apple.logo" : "person.crop.circle.fill")
+                            .font(.system(size: 34, weight: .bold))
+                            .foregroundStyle(Theme.mint)
+                            .frame(width: 84, height: 84)
                             .background(Circle().fill(Theme.card))
-                            .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
+                            .overlay(Circle().stroke(Theme.ringGradient, lineWidth: 3))
+                            .shadow(color: Theme.cyan.opacity(0.35), radius: 12)
 
                         VStack(spacing: 4) {
                             Text(store.profile?.alias ?? "Driver")
-                                .font(Theme.mono(20, .medium))
+                                .font(Theme.display(23, .heavy))
                                 .foregroundStyle(Theme.textPrimary)
                             Text(store.profile?.provider.label ?? "")
                                 .font(Theme.font(14))
                                 .foregroundStyle(Theme.textSecondary)
                             Text("Garage value \(Theme.money(store.garageTotalUSD))")
-                                .font(Theme.mono(15))
-                                .foregroundStyle(Theme.textPrimary)
+                                .font(Theme.display(18, .heavy))
+                                .foregroundStyle(Theme.mint)
+                            if store.currentStreak > 0 {
+                                Label("\(store.currentStreak)-day streak", systemImage: "flame.fill")
+                                    .font(Theme.font(14, .bold))
+                                    .foregroundStyle(Theme.flame)
+                            }
+                            if store.bountyCreditUSD > 0 {
+                                Text("Includes +\(Theme.money(store.bountyCreditUSD)) bounty credit")
+                                    .font(Theme.font(13, .bold))
+                                    .foregroundStyle(Theme.gold)
+                            }
                                 .padding(.top, 4)
                         }
 
@@ -54,9 +65,9 @@ struct ProfileSheet: View {
                         ShareLink(item: "Scan cars, grow your garage, climb the leaderboard with Grand Vault: \(store.referralLink)") {
                             HStack(spacing: 8) {
                                 Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 17, weight: .regular))
-                                    .foregroundStyle(Theme.textSecondary)
-                                Text("Share Grand Vault").font(Theme.font(16, .medium))
+                                    .font(.system(size: 17, weight: .bold))
+                                    .foregroundStyle(Theme.cyan)
+                                Text("Share Grand Vault").font(Theme.font(16, .bold))
                             }
                             .foregroundStyle(Theme.textPrimary)
                             .frame(maxWidth: .infinity)
@@ -66,13 +77,13 @@ struct ProfileSheet: View {
 
                         Button { showAISettings = true } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: "key")
-                                    .font(.system(size: 17, weight: .regular))
-                                    .foregroundStyle(Theme.textSecondary)
+                                Image(systemName: "key.fill")
+                                    .font(.system(size: 17, weight: .bold))
+                                    .foregroundStyle(Theme.gold)
                                     .frame(width: 24)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Scanner AI")
-                                        .font(Theme.font(16, .medium))
+                                        .font(Theme.font(16, .bold))
                                         .foregroundStyle(Theme.textPrimary)
                                     Text(KeychainStore.hasKey
                                          ? "Your API key is saved. Your endpoint is used instead of Grand Vault AI"
@@ -94,15 +105,15 @@ struct ProfileSheet: View {
                             Button("Privacy policy") { legal = .privacy }
                             Button("Terms of service") { legal = .terms }
                         }
-                        .font(Theme.font(13))
-                        .foregroundStyle(Theme.textMuted)
+                        .font(Theme.font(13, .bold))
+                        .foregroundStyle(Theme.cyan)
                         .padding(.top, 8)
 
                         Button("Sign out") {
                             store.signOut()
                             dismiss()
                         }
-                        .font(Theme.font(15))
+                        .font(Theme.font(15, .bold))
                         .foregroundStyle(Theme.danger)
                         .padding(.top, 12)
                     }
@@ -220,7 +231,7 @@ struct ScannerAISettingsSheet: View {
 
     private func fieldLabel(_ text: String) -> some View {
         Text(text)
-            .font(Theme.font(13, .medium))
-            .foregroundStyle(Theme.textSecondary)
+            .font(Theme.font(13, .bold))
+            .foregroundStyle(Theme.cyan)
     }
 }

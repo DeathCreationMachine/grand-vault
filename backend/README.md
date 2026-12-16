@@ -1,16 +1,17 @@
 # Grand Vault — backend
 
 Real car identification for the iOS scanner: a Cloudflare Worker calling a
-free Workers AI vision model. No user API key, no app secret, no paid
-service, nothing embedded in the app. This replaces the on-device guesser
-that returned the first catalog entry per body category.
+free Workers AI vision model, plus a D1-backed "World First" claim registry
+(the first person ever to scan a given make+model). No user API key, no app
+secret, no paid service, nothing embedded in the app. This replaces the
+on-device guesser that returned the first catalog entry per body category.
 
 ## Architecture
 
 ```
 iOS app ──HTTPS/JSON (base64 JPEG)──▶ Worker (src/index.js)
-                                          │
-                                          └─ env.AI.run ─▶ Workers AI vision model
+                                          ├─ env.AI.run ─▶ Workers AI vision model
+                                          └─ env.DB ─────▶ D1 "grand-vault" (claims)
 ```
 
 - **Model:** `@cf/meta/llama-3.2-11b-vision-instruct` — free-tier vision
@@ -30,8 +31,9 @@ iOS app ──HTTPS/JSON (base64 JPEG)──▶ Worker (src/index.js)
   fixed list (below), unknown → `Other`. A "real vehicle" reply with no
   make and no model is treated as an AI failure (502), not an answer.
 - **Photos are not stored.** The image goes to Workers AI for the one
-  inference call and is gone; the only state kept is the rate-limit
-  counter (hashed IP + UTC date, in the Cache API).
+  inference call and is gone. State kept: the rate-limit counters (hashed
+  IP + UTC date, in the Cache API) and the World First claim registry in
+  D1 (normalized make+model, device id, claim timestamp — no photos).
 
 ## API
 
@@ -43,6 +45,7 @@ limit is the guard.
 |---|---|---|
 | `GET /health` | — | `{ok:true, service:"grand-vault-api", ai_model:"<model id>"}` |
 | `POST /identify` | `{"image_base64":"<base64 JPEG>"}` (app downscales to ≤1024px, quality ~0.7) or a raw `image/jpeg` body | identification (below) |
+| `POST /claim` | `{"make":"Toyota","model":"RAV4","device_id":"<id>"}` | `{world_first, make, model}` (below) |
 
 `POST /identify` 200 response — note `model` is the **vehicle** model and
 `ai_model` is the Workers AI model id:
@@ -76,16 +79,45 @@ limit is the guard.
 - JPEG/PNG/WebP/GIF are accepted (sniffed by magic bytes, not trusted from
   the content type). A `data:` URI prefix on `image_base64` is tolerated.
 
+`POST /claim` — "World First" registry. The first claim ever of a
+normalized make+model returns `world_first: true`; every later claim of
+the same make+model returns `false`, including the same device
+re-claiming. It is true exactly once per make+model, globally.
+
+```json
+// request
+{"make": "Toyota", "model": "RAV4", "device_id": "3F2A…-device-uuid"}
+// 200 response (make/model echoed normalized)
+{"world_first": true, "make": "toyota", "model": "rav4"}
+```
+
+- **Normalization:** lowercase, trim, collapse whitespace, punctuation
+  treated as a separator — `Mercedes-Benz` == `mercedes benz`,
+  `F-150` == `f 150`, `Land   Cruiser` == `land cruiser`. The registry key
+  is `<normalized make>|<normalized model>`.
+- **Storage:** D1 database `grand-vault`
+  (`979b36ce-2faf-4f21-b32c-6d7aa9b32cfa`), table
+  `claims(make_model TEXT PRIMARY KEY, device_id TEXT, claimed_at TEXT)`
+  (schema: `migrations/claims.sql`), bound as `DB`. The claim is one
+  atomic `INSERT OR IGNORE`; `world_first` is whether that insert actually
+  inserted (`meta.changes == 1`), so concurrent first claims can't both win.
+- **Validation:** `make`/`model` non-empty strings ≤80 chars (and
+  non-empty after normalization), `device_id` non-empty string ≤128 chars,
+  body ≤4 KB. No photo involved.
+- **Rate limit:** ~60 claims/day/IP (`CLAIM_RATE_LIMIT_PER_DAY`), separate
+  counter from `/identify`, same Cache API pattern.
+
 Errors are `{"error":"<code>"}`:
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `bad_input` | not JSON / missing or invalid base64 / not an image |
+| 400 | `bad_input` | identify: not JSON / missing or invalid base64 / not an image. claim: not JSON / missing, empty, non-string or over-length make/model/device_id |
 | 404 | `not_found` | unknown route |
 | 405 | `method_not_allowed` | wrong method on a known route |
-| 413 | `payload_too_large` | request body over 2 MB |
-| 429 | `rate_limited` | over ~30 identifies/day from this IP |
+| 413 | `payload_too_large` | identify body over 2 MB; claim body over 4 KB |
+| 429 | `rate_limited` | over ~30 identifies/day or ~60 claims/day from this IP |
 | 502 | `ai_failure` | Workers AI error or unparseable/empty identification |
+| 503 | `claim_unavailable` | claim registry (D1) unreachable / binding missing |
 
 ## Rate limit & abuse (v1)
 
@@ -93,7 +125,11 @@ Errors are `{"error":"<code>"}`:
   Cache API keyed by SHA-256(IP) + UTC date, expiring at UTC midnight.
   Approximate by design: cache is per-datacenter and increments race, so
   treat it as a speed bump, not a hard quota.
-- **2 MB payload cap** (checked on content-length and on the actual body).
+- **~60 claims/day/IP** (`CLAIM_RATE_LIMIT_PER_DAY` var), its own counter
+  bucket, same approximate Cache API pattern. The atomic primary-key
+  insert is the real guard: a claim can only ever be won once.
+- **Payload caps** (checked on content-length and on the actual body):
+  2 MB for `/identify`, 4 KB for `/claim`.
 - No app secret: anyone who finds the URL can spend the free AI allocation
   at 30/day/IP. **v2 hardening** before a big push: Apple App Attest to
   prove requests come from the real app, and/or Cloudflare rate-limiting
@@ -120,21 +156,27 @@ Verified against Cloudflare's Workers AI pricing (checked 2026-12-16):
 ## Tests
 
 ```sh
-npm test   # 9 tests, no Cloudflare account needed
+npm test   # 13 tests, no Cloudflare account needed
 ```
 
-`env.AI` is stubbed and the Cache API counter is faked. Covered: health,
-base64 + raw-image identify, exact response keys, bad input 400,
-oversized 413, AI failure 502, rate-limit 429, category mapping,
-field clamping, fence/prose-tolerant JSON parsing.
+`env.AI` is stubbed, `env.DB` is an in-memory D1-shaped fake honouring
+`INSERT OR IGNORE` semantics, and the Cache API counter is faked. Covered:
+health, base64 + raw-image identify, exact response keys, bad input 400,
+oversized 413, AI failure 502, rate-limit 429, category mapping, field
+clamping, fence/prose-tolerant JSON parsing, claim first/repeat/self/
+other-device/different-model, claim normalization collisions, claim
+validation 400/405/503, claim rate-limit 429.
 
 ## Deploy
 
 Live since 2026-12-16 at
 https://grand-vault-api.abdulrahman-apps.workers.dev (account subdomain
-`abdulrahman-apps`), deployed via the Cloudflare API (connector) with the
-`AI` binding and `RATE_LIMIT_PER_DAY=30` — same route as One Country Left.
-No secrets to set.
+`abdulrahman-apps`), deployed via the Cloudflare API (connector) — same
+route as One Country Left. Bindings: `AI` (Workers AI), `DB` (D1
+`grand-vault`, `979b36ce-2faf-4f21-b32c-6d7aa9b32cfa`, `claims` table
+applied from `migrations/claims.sql`), vars `RATE_LIMIT_PER_DAY=30` and
+`CLAIM_RATE_LIMIT_PER_DAY=60`. No secrets to set. The `/claim` endpoint
+and D1 registry were added and deployed live 2026-12-16.
 
 Wrangler route, for reference / future redeploys:
 
@@ -142,6 +184,9 @@ Wrangler route, for reference / future redeploys:
 cd backend
 npm install
 npx wrangler login     # his Cloudflare account (one-time)
+# D1 already exists (id in wrangler.toml); on a fresh account:
+#   npx wrangler d1 create grand-vault   # paste database_id into wrangler.toml
+#   npx wrangler d1 execute grand-vault --remote --file=migrations/claims.sql
 npm test
 npx wrangler deploy    # prints https://grand-vault-api.abdulrahman-apps.workers.dev
 curl https://grand-vault-api.abdulrahman-apps.workers.dev/health
@@ -163,7 +208,13 @@ curl https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/ai/run
   cars, shakier year/trim/value, and honest low confidence on odd angles.
   Value is a model estimate, not a market quote — the app should present
   it as an estimate.
-- Rate limit is approximate (see above); App Attest is the v2 fix.
+- Rate limit is approximate (see above); App Attest is the v2 fix. Note
+  for `/claim`: without App Attest, anyone who finds the URL could squat
+  make+model first-claims at 60/day/IP — App Attest (or an app secret
+  check) is the fix before a big push.
+- Claim identity is make+model only (no year/trim), and normalization is
+  spelling-based: a misidentified or variant-spelled model (e.g. "RAV 4"
+  vs "RAV4") is a different registry key.
 - No caching of results: the same photo scanned twice costs two inferences.
   A content-hash cache could be added if the free allocation gets tight.
 - Fallback models if this one is ever retired: `@cf/llava-hf/llava-1.5-7b-hf`

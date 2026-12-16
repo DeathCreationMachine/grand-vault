@@ -2,7 +2,7 @@ import SwiftUI
 import AVFoundation
 import UIKit
 
-/// Live camera preview + still capture for the scanner viewport band.
+/// Live camera preview + still capture for the full-bleed scanner.
 final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
     @Published var isAuthorized = false
     @Published var isRunning = false

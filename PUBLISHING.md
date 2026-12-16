@@ -119,3 +119,29 @@ run; no build minutes spent by this change):
   `submit_to_testflight: true` + internal group setup uploaded fine
   for One Country Left 1.0 (2) and Grand Vault 1.0 (1), but flagged
   missing Beta App test info in post-processing.)
+
+## Status (2026-12-16) — reference-UI rework, not yet built
+
+Per the owner's reference screenshots ("make it like this in the UI
+and UX and themes also the technical"), the app was reworked to the
+mint/gold/cyan/pink HUD design — full-bleed photo scanner, glowing
+chamfered result card with breakdown rows, streak pill/banner,
+Daily Bounties — reversing the previous quiet theme for this app.
+Branding stays ours (Grand Vault, parking-bracket logo, "Vice
+bonus"); no reference name/logo/art is used. Awaiting coordinator
+push + manual Codemagic run; no build minutes spent by this change.
+
+Mechanics now real (exact numbers in README "Score mechanics"):
+World First (+50%) via `POST /claim {make, model, device_id}` on the
+existing backend host — the endpoint is being built in parallel to
+that fixed contract; until it answers, scans simply earn no World
+First row. Streaks and Daily Bounties (+$1,000 credit per completed
+bounty, once per day per bounty) are on-device and real. Still
+placeholders: seeded Top 50 leaderboard, simulated referral credit,
+local-only persistence, AI/catalog value estimates.
+
+Privacy delta: the claim sends make, model and a random per-install
+device identifier (no photo/alias/location). In-app privacy/terms
+text was updated to disclose this; hosted privacy/terms URLs must
+match before submission, and App Privacy answers should be rechecked
+for the device identifier.

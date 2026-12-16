@@ -3,11 +3,15 @@
 // POST /identify with a photo -> make/model/year/value guess from a free
 // Workers AI vision model. No user API key, no app secret, no paid service:
 // the guard rails are a 2 MB payload cap and a ~30/day/IP rate limit.
+// POST /claim records the first-ever claim of a make+model ("World First")
+// in D1; exactly one claim per normalized make+model ever returns true.
 // See backend/README.md for the full contract.
 
 export const MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB request cap -> 413
-const DEFAULT_RATE_LIMIT_PER_DAY = 30; // per IP per UTC day -> 429
+const MAX_CLAIM_BODY_BYTES = 4 * 1024; // /claim JSON is tiny -> 413
+const DEFAULT_RATE_LIMIT_PER_DAY = 30; // /identify, per IP per UTC day -> 429
+const DEFAULT_CLAIM_RATE_LIMIT_PER_DAY = 60; // /claim, per IP per UTC day
 
 // The app's fixed category list. Anything the model says is mapped onto
 // one of these server-side; unknown -> "Other".
@@ -213,9 +217,11 @@ export function sanitize(raw) {
  * is the Workers AI free allocation (see README).
  * Returns true when the request is over the limit.
  */
-async function rateLimited(request, env, ctx) {
+async function rateLimited(request, env, ctx, options = {}) {
   const limit =
-    Number(env.RATE_LIMIT_PER_DAY) || DEFAULT_RATE_LIMIT_PER_DAY;
+    options.limit ||
+    Number(env.RATE_LIMIT_PER_DAY) ||
+    DEFAULT_RATE_LIMIT_PER_DAY;
   try {
     const cache = globalThis.caches && globalThis.caches.default;
     if (!cache) return false;
@@ -223,8 +229,11 @@ async function rateLimited(request, env, ctx) {
       request.headers.get("cf-connecting-ip") ||
       (request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
     const day = new Date().toISOString().slice(0, 10); // UTC date
+    // /identify keeps its original key shape; other buckets (e.g. /claim)
+    // get their own counter so the quotas don't eat each other.
+    const bucket = options.bucket ? `${options.bucket}/` : "";
     const key = new Request(
-      `https://grand-vault-rate-limit.internal/${day}/${await sha256Hex(ip)}`
+      `https://grand-vault-rate-limit.internal/${bucket}${day}/${await sha256Hex(ip)}`
     );
     const hit = await cache.match(key);
     const count = hit ? Number(await hit.text()) || 0 : 0;
@@ -346,6 +355,77 @@ async function identify(request, env, ctx) {
   return json(result);
 }
 
+/**
+ * Normalize one claim part (make or model): lowercase, punctuation treated
+ * as a separator (so "F-150" == "F 150", "Mercedes-Benz" == "mercedes
+ * benz"), whitespace collapsed and trimmed. Letters/digits (any script)
+ * are kept; everything else goes.
+ */
+export function normalizeClaimPart(value) {
+  return String(value)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function claim(request, env, ctx) {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_CLAIM_BODY_BYTES)
+    return error("payload_too_large", 413);
+
+  const body = new Uint8Array(await request.arrayBuffer());
+  if (body.length > MAX_CLAIM_BODY_BYTES)
+    return error("payload_too_large", 413);
+
+  let payload;
+  try {
+    payload = JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return error("bad_input", 400);
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload))
+    return error("bad_input", 400);
+
+  const { make, model, device_id: deviceId } = payload;
+  if (
+    typeof make !== "string" || !make.trim() || make.trim().length > 80 ||
+    typeof model !== "string" || !model.trim() || model.trim().length > 80 ||
+    typeof deviceId !== "string" || !deviceId.trim() ||
+    deviceId.trim().length > 128
+  )
+    return error("bad_input", 400);
+
+  const normMake = normalizeClaimPart(make);
+  const normModel = normalizeClaimPart(model);
+  if (!normMake || !normModel) return error("bad_input", 400);
+
+  const limit =
+    Number(env.CLAIM_RATE_LIMIT_PER_DAY) ||
+    DEFAULT_CLAIM_RATE_LIMIT_PER_DAY;
+  if (await rateLimited(request, env, ctx, { limit, bucket: "claim" }))
+    return error("rate_limited", 429);
+
+  if (!env.DB || typeof env.DB.prepare !== "function")
+    return error("claim_unavailable", 503);
+
+  // Atomic first-claim: make_model is the primary key, so INSERT OR IGNORE
+  // inserts (changes=1) only for the first claim ever; every later claim —
+  // including the same device re-claiming — inserts nothing (changes=0).
+  let result;
+  try {
+    result = await env.DB.prepare(
+      "INSERT OR IGNORE INTO claims (make_model, device_id, claimed_at) VALUES (?, ?, ?)"
+    )
+      .bind(`${normMake}|${normModel}`, deviceId.trim(), new Date().toISOString())
+      .run();
+  } catch {
+    return error("claim_unavailable", 503);
+  }
+  const inserted = Boolean(result && result.meta && result.meta.changes === 1);
+  return json({ world_first: inserted, make: normMake, model: normModel });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -370,6 +450,11 @@ export default {
     if (url.pathname === "/identify") {
       if (request.method !== "POST") return error("method_not_allowed", 405);
       return identify(request, env, ctx);
+    }
+
+    if (url.pathname === "/claim") {
+      if (request.method !== "POST") return error("method_not_allowed", 405);
+      return claim(request, env, ctx);
     }
 
     return error("not_found", 404);

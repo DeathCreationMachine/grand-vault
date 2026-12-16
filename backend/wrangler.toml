@@ -10,6 +10,15 @@ workers_dev = true
 [vars]
 # Identifies per IP per UTC day before 429 (approximate, Cache API counter).
 RATE_LIMIT_PER_DAY = "30"
+# World First claims per IP per UTC day before 429 (same counter pattern).
+CLAIM_RATE_LIMIT_PER_DAY = "60"
 
 [ai]
 binding = "AI"
+
+# "World First" claim registry: one row per normalized make+model, ever.
+# Schema in migrations/claims.sql.
+[[d1_databases]]
+binding = "DB"
+database_name = "grand-vault"
+database_id = "979b36ce-2faf-4f21-b32c-6d7aa9b32cfa"

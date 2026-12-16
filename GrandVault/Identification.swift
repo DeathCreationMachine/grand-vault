@@ -651,3 +651,42 @@ enum CarDatabaseAPI {
         return result.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 }
+
+// MARK: - World First claim
+
+/// World First check against the Grand Vault backend. After a real
+/// named car is identified (never for the offline body-style
+/// estimate with an empty make, and never for demo scans), the app
+/// claims the make/model:
+///
+///   POST /claim  {"make": string, "model": string,
+///                 "device_id": "<stable per-install UUID>"}
+///   200 {"world_first": bool, ...}
+///
+/// `world_first: true` earns the +50% World First row. Any error,
+/// timeout or unreadable answer returns nil: no row, and the scan
+/// is never blocked. Only make, model and the per-install device
+/// id are sent — no photo, alias or location.
+enum WorldFirstService {
+    static let endpoint = URL(string: "https://grand-vault-api.abdulrahman-apps.workers.dev/claim")!
+
+    /// True/false on a definitive backend answer, nil when the
+    /// backend is unreachable or errors.
+    static func claim(make: String, model: String, deviceID: String) async -> Bool? {
+        guard !make.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "make": make, "model": model, "device_id": deviceID
+        ])
+        request.timeoutInterval = 10
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        if let value = obj["world_first"] as? Bool { return value }
+        if let value = obj["worldFirst"] as? Bool { return value }
+        return nil
+    }
+}
