@@ -54,23 +54,30 @@ struct ScanView: View {
     }
 
     var body: some View {
+        // NOTE: no .ignoresSafeArea() on the GeometryReader — that
+        // zeroes geo.safeAreaInsets and drops the overlay onto the
+        // status bar. Size to the full screen and offset instead.
         GeometryReader { geo in
-            let photoHeight = geo.size.height * 0.72
+            let safeTop = geo.safeAreaInsets.top
+            let safeBottom = geo.safeAreaInsets.bottom
+            let fullHeight = geo.size.height + safeTop + safeBottom
+            let photoHeight = fullHeight * 0.72
             ZStack(alignment: .top) {
                 Theme.barBg.ignoresSafeArea()
                 VStack(spacing: 0) {
                     photoArea(height: photoHeight, width: geo.size.width,
-                              safeTop: geo.safeAreaInsets.top)
+                              safeTop: safeTop)
                     Spacer(minLength: 0)
                 }
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    bottomBar(height: geo.size.height - photoHeight,
-                              safeBottom: geo.safeAreaInsets.bottom)
+                    bottomBar(height: fullHeight - photoHeight,
+                              safeBottom: safeBottom)
                 }
             }
+            .frame(width: geo.size.width, height: fullHeight)
+            .offset(y: -safeTop)
         }
-        .ignoresSafeArea()
         .onAppear { camera.requestAccessAndStart() }
         .onDisappear { camera.stop() }
         .sheet(item: $sheet) { which in
@@ -179,9 +186,9 @@ struct ScanView: View {
 
             if phase == .idle || isHolding {
                 CornerBrackets(inset: bracketInset, arm: 34, locked: bracketsLocked)
-                    .padding(.top, safeTop + 104)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 18)
+                    .padding(.top, safeTop + 124)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 24)
             }
 
             VStack(alignment: .leading, spacing: 12) {
@@ -190,11 +197,12 @@ struct ScanView: View {
                 Spacer(minLength: 0)
                 if phase == .idle {
                     hintPill
+                        .frame(maxWidth: .infinity, alignment: .center)
                 }
             }
             .padding(.horizontal, 14)
             .padding(.top, safeTop + 8)
-            .padding(.bottom, 14)
+            .padding(.bottom, 20)
 
             if case .result(let id) = phase,
                let vehicle = store.garage.first(where: { $0.id == id }) {
@@ -209,28 +217,37 @@ struct ScanView: View {
         .clipped()
     }
 
+    /// Alias shown in the top pill, pre-truncated so it always
+    /// reads like "Driver-27…" and can never collapse to "...".
+    private var pillAlias: String {
+        let alias = store.profile?.alias ?? "Driver"
+        return alias.count > 10 ? String(alias.prefix(9)) + "…" : alias
+    }
+
     private var topBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             LogoView(compact: true)
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
             Button { sheet = .profile } label: {
-                HStack(spacing: 8) {
-                    Text(store.profile?.alias ?? "Driver")
-                        .font(Theme.font(14, .bold))
+                HStack(spacing: 7) {
+                    Text(pillAlias)
+                        .font(Theme.font(13, .bold))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
-                        .truncationMode(.tail)
-                    Rectangle().fill(Theme.hairline).frame(width: 1, height: 22)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Rectangle().fill(Theme.hairline).frame(width: 1, height: 20)
                     Image(systemName: "flame.fill")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Theme.flame)
                     Text("\(store.currentStreak)")
-                        .font(Theme.display(16, .heavy))
+                        .font(Theme.display(15, .heavy))
                         .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
-                .padding(.horizontal, 13)
-                .frame(height: 46)
-                .frame(maxWidth: 152)
+                .padding(.horizontal, 11)
+                .frame(height: 44)
+                .fixedSize(horizontal: true, vertical: false)
                 .background(Capsule().fill(Theme.pillBg))
                 .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
             }
@@ -241,7 +258,7 @@ struct ScanView: View {
                 Image(systemName: "square.and.arrow.down")
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
-                    .frame(width: 42, height: 42)
+                    .frame(width: 40, height: 40)
                     .background(Circle().fill(Theme.pillBg))
                     .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
             }
@@ -250,7 +267,7 @@ struct ScanView: View {
                 Image(systemName: "questionmark")
                     .font(.system(size: 17, weight: .heavy))
                     .foregroundStyle(Theme.textPrimary)
-                    .frame(width: 42, height: 42)
+                    .frame(width: 40, height: 40)
                     .background(Circle().fill(Theme.pillBg))
                     .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
             }
@@ -291,9 +308,11 @@ struct ScanView: View {
     }
 
     private var hintPill: some View {
-        Text(cameraUnavailable ? "Camera unavailable — use Photo or Demo scan"
+        Text(cameraUnavailable ? "Camera unavailable — Photo or Demo"
                                : "Frame the whole vehicle")
             .font(Theme.font(13, .bold))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(Theme.textPrimary)
             .padding(.horizontal, 14)
             .frame(height: 36)
@@ -531,7 +550,7 @@ struct ScanView: View {
                 sideButton(systemName: "door.garage.closed", label: "Garage",
                            color: Theme.textPrimary) { sheet = .garage }
             }
-            .padding(.horizontal, 34)
+            .padding(.horizontal, 22)
 
             HStack(spacing: 28) {
                 PhotosPicker(selection: $photoItem, matching: .images) {
@@ -571,10 +590,12 @@ struct ScanView: View {
             }
             .buttonStyle(PressButtonStyle())
             Text(label)
-                .font(Theme.font(14, .bold))
+                .font(Theme.font(13, .bold))
                 .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
-        .frame(width: 96)
+        .frame(width: 88)
         .padding(.top, 22)
     }
 
@@ -610,7 +631,7 @@ struct ScanView: View {
                         .foregroundStyle(Theme.onPrimary)
                 } else {
                     ScanBracketIcon(color: Theme.onPrimary, lineWidth: 4)
-                        .frame(width: 42, height: 42)
+                        .frame(width: 40, height: 40)
                 }
             }
             .shadow(color: Theme.mint.opacity(0.55), radius: 18)
@@ -625,8 +646,10 @@ struct ScanView: View {
             .accessibilityLabel(scanButtonLabel)
 
             Text(scanButtonLabel)
-                .font(Theme.display(19, .heavy))
+                .font(Theme.display(17, .heavy))
                 .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .frame(height: 24)
         }
     }

@@ -128,14 +128,19 @@ def gradient_border_tile(im, x, y, s):
     return d
 
 def logo(im, x, y, compact=False):
-    s = 76 if compact else 104
+    s = 72 if compact else 104
     d = gradient_border_tile(im, x, y, s)
-    tx = x + s + 20
-    text_condensed(im, (tx, y + 2), "Grand Vault", 36 if compact else 48, TEXT)
-    d = ImageDraw.Draw(im, "RGBA")
-    text(d, (tx + 2, y + (48 if compact else 64)), "STREET SCANNER",
-         16 if compact else 22, CYAN, bold=True, tracking=2 if compact else 6)
-    return d
+    tx = x + s + (16 if compact else 20)
+    if compact:
+        # Stacked wordmark (device fix: single line overflowed 390pt)
+        text_condensed(im, (tx, y + 2), "Grand", 34, TEXT)
+        text_condensed(im, (tx, y + 38), "Vault", 34, TEXT)
+    else:
+        text_condensed(im, (tx, y + 2), "Grand Vault", 48, TEXT)
+        d = ImageDraw.Draw(im, "RGBA")
+        text(d, (tx + 2, y + 64), "STREET SCANNER",
+             22, CYAN, bold=True, tracking=6)
+    return ImageDraw.Draw(im, "RGBA")
 
 def close_btn(d, x, y):
     d.ellipse([x, y, x + 72, y + 72], fill=RAISED, outline=HAIR, width=2)
@@ -260,16 +265,16 @@ def scanner_base(photo, crop_y=0.42, streak=1, bounties="0/3"):
     scrim(im)
     d = logo(im, 28, 104, compact=True)
     # alias + streak pill
-    px0, py0, px1, py1 = 344, 104, 590, 196
+    px0, py0, px1, py1 = 320, 104, 572, 192
     rr(d, [px0, py0, px1, py1], 46, fill=PILL, outline=HAIR, width=2)
-    text(d, (px0 + 26, py0 + 46), "Driver-2…", 29, TEXT, bold=True, anchor="lm")
-    d.line([(px1 - 104, py0 + 20), (px1 - 104, py1 - 20)], fill=HAIR, width=2)
-    flame(d, px1 - 66, py0 + 46, 30)
-    text_condensed(im, (px1 - 34, py0 + 24), str(streak), 36, TEXT)
+    text(d, (px0 + 26, py0 + 46), "Driver-27…", 29, TEXT, bold=True, anchor="lm")
+    d.line([(px1 - 92, py0 + 20), (px1 - 92, py1 - 20)], fill=HAIR, width=2)
+    flame(d, px1 - 58, py0 + 46, 30)
+    text_condensed(im, (px1 - 28, py0 + 24), str(streak), 36, TEXT)
     d = ImageDraw.Draw(im, "RGBA")
     # share + help circles
-    for cx, glyph in [(648, "down"), (736, "?")]:
-        d.ellipse([cx - 42, 104, cx + 42, 188], fill=PILL, outline=HAIR, width=2)
+    for cx, glyph in [(632, "down"), (724, "?")]:
+        d.ellipse([cx - 40, 104, cx + 40, 184], fill=PILL, outline=HAIR, width=2)
         if glyph == "down":
             d.line([(cx, 126), (cx, 158)], fill=TEXT, width=5)
             d.line([(cx - 14, 146), (cx, 160), (cx + 14, 146)], fill=TEXT, width=5, joint="curve")
@@ -427,14 +432,14 @@ save(im, "00-landing.png")
 
 # ---------- 01 Scanner home ----------
 im, d = scanner_base(SUV, 0.42, streak=1, bounties="1/3")
-arm, inset = 68, 42
-for (x, yy, fx, fy) in [(inset, 380, 1, 1), (W - inset, 380, -1, 1),
-                        (inset, PHOTO_H - 60, 1, -1), (W - inset, PHOTO_H - 60, -1, -1)]:
+arm, inset = 68, 50
+for (x, yy, fx, fy) in [(inset, 372, 1, 1), (W - inset, 372, -1, 1),
+                        (inset, PHOTO_H - 62, 1, -1), (W - inset, PHOTO_H - 62, -1, -1)]:
     d.line([(x, yy + fy * arm), (x, yy), (x + fx * arm, yy)], fill=CYAN, width=6, joint="curve")
 hint = "Frame the whole vehicle"
 hw = int(tw(d, hint, 27, bold=True)) + 56
-rr(d, [28, PHOTO_H - 108, 28 + hw, PHOTO_H - 36], 36, fill=PILL, outline=HAIR, width=2)
-text(d, (28 + hw / 2, PHOTO_H - 72), hint, 27, TEXT, bold=True, anchor="mm")
+rr(d, [(W - hw) / 2, PHOTO_H - 112, (W + hw) / 2, PHOTO_H - 40], 36, fill=PILL, outline=HAIR, width=2)
+text(d, (W / 2, PHOTO_H - 76), hint, 27, TEXT, bold=True, anchor="mm")
 bottom_bar(im, "idle", "Hold to scan")
 save(im, "01-scanner.png")
 

@@ -9,7 +9,11 @@ struct LandingView: View {
     @State private var showHelp = false
 
     var body: some View {
+        // No .ignoresSafeArea() on the GeometryReader (zeroes the
+        // insets, logo lands on the status bar); offset instead.
         GeometryReader { geo in
+            let fullHeight = geo.size.height + geo.safeAreaInsets.top
+                + geo.safeAreaInsets.bottom
             ZStack(alignment: .top) {
                 Theme.bg.ignoresSafeArea()
                 VStack(spacing: 0) {
@@ -17,7 +21,7 @@ struct LandingView: View {
                         Image("HeroSports")
                             .resizable()
                             .scaledToFill()
-                            .frame(width: geo.size.width, height: geo.size.height * 0.52)
+                            .frame(width: geo.size.width, height: fullHeight * 0.52)
                             .clipped()
                         LinearGradient(
                             colors: [Color.black.opacity(0.55), .clear, Theme.bg],
@@ -26,7 +30,7 @@ struct LandingView: View {
                             .padding(.horizontal, Theme.pagePadding)
                             .padding(.top, geo.safeAreaInsets.top + 14)
                     }
-                    .frame(height: geo.size.height * 0.52)
+                    .frame(height: fullHeight * 0.52)
 
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Scan a car. Know what it is, and what it is worth.")
@@ -65,8 +69,9 @@ struct LandingView: View {
                     .padding(.bottom, max(geo.safeAreaInsets.bottom, 16))
                 }
             }
+            .frame(width: geo.size.width, height: fullHeight)
+            .offset(y: -geo.safeAreaInsets.top)
         }
-        .ignoresSafeArea()
         .sheet(isPresented: $showSignIn) {
             SignInSheet()
                 .environmentObject(store)

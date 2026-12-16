@@ -9,21 +9,41 @@ struct LogoView: View {
     var compact: Bool = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            LogoTile(size: compact ? 38 : 52)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Grand Vault")
-                    .font(Theme.display(compact ? 17 : 24, .heavy))
-                    .tracking(-0.5)
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                    .fixedSize()
-                Text("STREET SCANNER")
-                    .font(Theme.font(compact ? 8 : 11, .bold))
-                    .tracking(compact ? 1.2 : 3)
-                    .foregroundStyle(Theme.cyan)
-                    .lineLimit(1)
-                    .fixedSize()
+        HStack(spacing: compact ? 8 : 10) {
+            LogoTile(size: compact ? 36 : 52)
+            if compact {
+                // Stacked wordmark: single-line "Grand Vault" plus the
+                // alias pill and round buttons overflowed 375–390pt
+                // and squeezed the alias to "..." on device.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Grand")
+                        .font(Theme.display(16, .heavy))
+                        .tracking(-0.5)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Text("Vault")
+                        .font(Theme.display(16, .heavy))
+                        .tracking(-0.5)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Grand Vault")
+                        .font(Theme.display(24, .heavy))
+                        .tracking(-0.5)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Text("STREET SCANNER")
+                        .font(Theme.font(11, .bold))
+                        .tracking(3)
+                        .foregroundStyle(Theme.cyan)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
         }
     }
@@ -107,6 +127,7 @@ struct SheetHeader: View {
                 .tracking(-0.5)
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Spacer()
             if let trailing {
                 Text(trailing)
@@ -281,6 +302,8 @@ struct BreakdownRows: View {
                 .font(Theme.display(compact ? 16 : 18, .heavy))
                 .tracking(-0.5)
                 .foregroundStyle(color)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
     }
 }
