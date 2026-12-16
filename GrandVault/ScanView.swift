@@ -400,42 +400,49 @@ struct ScanView: View {
 
     private func expandedCard(_ vehicle: ScannedVehicle) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "checkmark.circle")
-                            .font(.system(size: 19, weight: .bold))
-                            .foregroundStyle(Theme.mint)
-                        Text("Added to garage")
-                            .font(Theme.font(17, .bold))
-                            .foregroundStyle(Theme.mint)
-                    }
-                    Text(vehicle.shortTitle + (vehicle.trim.isEmpty ? "" : " \(vehicle.trim)"))
-                        .font(Theme.display(23, .heavy))
-                        .tracking(-0.5)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.75)
+            // Header, reference layout: small mint "Added to garage"
+            // on its own row (X at the far right of that row only),
+            // then name left / huge mint total right on one baseline.
+            // Nothing squeezes the left column, so neither line wraps.
+            HStack(spacing: 7) {
+                Image(systemName: "checkmark.circle")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Theme.mint)
+                Text("Added to garage")
+                    .font(Theme.font(16, .bold))
+                    .foregroundStyle(Theme.mint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 8)
+                Button { dismissResult() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .heavy))
+                        .foregroundStyle(Theme.textMuted)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(Theme.raised))
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(PressButtonStyle())
+                .accessibilityLabel("Dismiss result")
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(vehicle.shortTitle + (vehicle.trim.isEmpty ? "" : " \(vehicle.trim)"))
+                    .font(Theme.display(23, .heavy))
+                    .tracking(-0.5)
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                    .layoutPriority(1)
                 Spacer(minLength: 6)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Button { dismissResult() } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .heavy))
-                            .foregroundStyle(Theme.textMuted)
-                            .frame(width: 26, height: 26)
-                            .background(Circle().fill(Theme.raised))
-                    }
-                    .buttonStyle(PressButtonStyle())
-                    .accessibilityLabel("Dismiss result")
-                    Text("+" + Theme.money(vehicle.totalValueUSD))
-                        .font(Theme.display(31, .heavy))
-                        .tracking(-1)
-                        .foregroundStyle(Theme.mint)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .shadow(color: Theme.mint.opacity(0.45), radius: 8)
-                }
+                Text("+" + Theme.money(vehicle.totalValueUSD))
+                    .font(Theme.display(30, .heavy))
+                    .tracking(-1)
+                    .foregroundStyle(Theme.mint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                    .shadow(color: Theme.mint.opacity(0.3), radius: 6)
             }
 
             Rectangle().fill(Theme.hairline).frame(height: 1)
@@ -465,7 +472,8 @@ struct ScanView: View {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Theme.textMuted)
-                        .frame(width: 28, height: 28)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressButtonStyle())
                 .accessibilityLabel("Collapse result")
@@ -496,13 +504,17 @@ struct ScanView: View {
                     Text("Added to garage")
                         .font(Theme.font(16, .bold))
                         .foregroundStyle(Theme.mint)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 Text(vehicle.shortTitle)
                     .font(Theme.display(22, .heavy))
                     .tracking(-0.5)
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.6)
+                    .layoutPriority(1)
             }
             Spacer(minLength: 6)
             Text("+" + Theme.money(vehicle.totalValueUSD))
@@ -518,11 +530,11 @@ struct ScanView: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Theme.navyCard.opacity(0.97)))
-        .overlay(RoundedRectangle(cornerRadius: 22)
+        .background(RoundedRectangle(cornerRadius: 20).fill(Theme.navyCard.opacity(0.97)))
+        .overlay(RoundedRectangle(cornerRadius: 20)
             .stroke(Theme.cyan.opacity(0.45), lineWidth: 1.5))
         .shadow(color: Color.black.opacity(0.5), radius: 16)
-        .contentShape(RoundedRectangle(cornerRadius: 22))
+        .contentShape(RoundedRectangle(cornerRadius: 20))
         .onTapGesture {
             withAnimation(Theme.springy()) { resultExpanded = true }
         }
@@ -586,7 +598,7 @@ struct ScanView: View {
                     .frame(width: 66, height: 66)
                     .background(Circle().fill(Theme.card))
                     .overlay(Circle().stroke(Theme.hairline, lineWidth: 1.2))
-                    .shadow(color: color.opacity(0.25), radius: 8)
+                    .shadow(color: color.opacity(0.15), radius: 6)
             }
             .buttonStyle(PressButtonStyle())
             Text(label)
@@ -1082,7 +1094,7 @@ struct BountiesSheet: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius)
             .stroke(state.isComplete ? Theme.mint.opacity(0.6) : Theme.hairline,
                     lineWidth: 1.2))
-        .shadow(color: state.isComplete ? Theme.mint.opacity(0.25) : .clear, radius: 10)
+        .shadow(color: state.isComplete ? Theme.mint.opacity(0.15) : .clear, radius: 8)
     }
 }
 
@@ -1439,7 +1451,7 @@ struct HelpSheet: View {
                                     .foregroundStyle(Theme.onPrimary)
                                     .frame(width: 34, height: 34)
                                     .background(Circle().fill(Theme.mint))
-                                    .shadow(color: Theme.mint.opacity(0.35), radius: 6)
+                                    .shadow(color: Theme.mint.opacity(0.2), radius: 5)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(step.0)
                                         .font(Theme.font(17, .bold))

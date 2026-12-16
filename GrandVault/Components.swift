@@ -64,7 +64,6 @@ struct LogoTile: View {
                 ScanBracketIcon(color: Theme.mint, lineWidth: max(2, size * 0.06))
                     .frame(width: size * 0.58, height: size * 0.58)
             }
-            .shadow(color: Theme.cyan.opacity(0.35), radius: 8)
     }
 }
 
@@ -106,7 +105,7 @@ struct CloseButton: View {
             Image(systemName: "xmark")
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
-                .frame(width: 36, height: 36)
+                .frame(width: 40, height: 40)
                 .background(Circle().fill(Theme.raised))
                 .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
         }
@@ -181,10 +180,10 @@ struct PrimaryButton: View {
             }
             .foregroundStyle(Theme.onPrimary)
             .frame(maxWidth: .infinity)
-            .frame(height: 54)
+            .frame(height: 52)
             .background(RoundedRectangle(cornerRadius: Theme.controlRadius)
                 .fill(Theme.mint))
-            .shadow(color: Theme.mint.opacity(0.35), radius: 12)
+            .shadow(color: Theme.mint.opacity(0.22), radius: 8)
         }
         .buttonStyle(PressButtonStyle())
     }
@@ -207,7 +206,7 @@ struct SecondaryButton: View {
             }
             .foregroundStyle(Theme.textPrimary)
             .frame(maxWidth: .infinity)
-            .frame(height: 54)
+            .frame(height: 52)
             .raisedSurface()
         }
         .buttonStyle(PressButtonStyle())
@@ -225,11 +224,10 @@ struct FilterButton: View {
             Text(title)
                 .font(Theme.font(15, .bold))
                 .foregroundStyle(selected ? Theme.onPrimary : Theme.textSecondary)
-                .padding(.horizontal, 18)
-                .frame(height: 42)
+                .padding(.horizontal, 16)
+                .frame(height: 40)
                 .background(Capsule().fill(selected ? Theme.mint : Theme.card))
                 .overlay(Capsule().stroke(selected ? Color.clear : Theme.hairline, lineWidth: 1))
-                .shadow(color: selected ? Theme.mint.opacity(0.30) : .clear, radius: 8)
         }
         .buttonStyle(PressButtonStyle())
     }
@@ -266,7 +264,7 @@ struct BreakdownRows: View {
     var compact: Bool = false
 
     var body: some View {
-        VStack(spacing: compact ? 7 : 10) {
+        VStack(spacing: compact ? 8 : 12) {
             row(icon: "car", label: "Base Value",
                 amount: Theme.moneyRow(vehicle.valueUSD), color: Theme.textPrimary)
             if let bonus = vehicle.worldFirstBonusUSD, bonus > 0 {
@@ -314,13 +312,13 @@ struct StreakBanner: View {
     let days: Int
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Image(systemName: "flame.fill")
                 .font(.system(size: 32, weight: .bold))
                 .foregroundStyle(LinearGradient(
                     colors: [Theme.gold, Theme.flame],
                     startPoint: .top, endPoint: .bottom))
-                .shadow(color: Theme.flame.opacity(0.6), radius: 8)
+                .shadow(color: Theme.flame.opacity(0.35), radius: 6)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(days)-DAY STREAK!")
                     .font(Theme.display(20, .heavy))
@@ -333,8 +331,8 @@ struct StreakBanner: View {
             }
             Spacer()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .background(RoundedRectangle(cornerRadius: 14)
             .fill(LinearGradient(colors: [Theme.streakBrown,
                                           Color(red: 0.078, green: 0.043, blue: 0.024)],
@@ -469,21 +467,28 @@ struct VehiclePhotoView: View {
     var cornerRadius: CGFloat = 12
 
     var body: some View {
-        Group {
-            if let image = store.photo(for: vehicle) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                ZStack {
-                    Theme.raised
-                    VehicleSilhouette(category: vehicle.category, found: vehicle.isVice)
-                        .padding(16)
+        // Bounded-overlay pattern: Color.clear takes exactly the
+        // frame the parent gives this view, and the photo rides in
+        // its overlay (overlays never affect layout). A bare
+        // resizable scaledToFill image instead reports its own
+        // aspect-derived size, overflowing the card, covering the
+        // text below it and bleeding into the next grid row.
+        Color.clear
+            .overlay {
+                if let image = store.photo(for: vehicle) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    ZStack {
+                        Theme.raised
+                        VehicleSilhouette(category: vehicle.category, found: vehicle.isVice)
+                            .padding(16)
+                    }
                 }
             }
-        }
-        .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
     }
 }
 

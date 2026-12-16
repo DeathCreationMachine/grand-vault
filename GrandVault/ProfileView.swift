@@ -28,7 +28,7 @@ struct ProfileSheet: View {
                             .frame(width: 84, height: 84)
                             .background(Circle().fill(Theme.card))
                             .overlay(Circle().stroke(Theme.ringGradient, lineWidth: 3))
-                            .shadow(color: Theme.cyan.opacity(0.35), radius: 12)
+                            .shadow(color: Theme.cyan.opacity(0.2), radius: 8)
 
                         VStack(spacing: 4) {
                             Text(store.profile?.alias ?? "Driver")

@@ -460,8 +460,13 @@ d.line(chamfer_points(card_x0, card_y0, card_x1, card_y1) + [chamfer_points(card
        fill=GOLD, width=5, joint="curve")
 x, y, inner_w = card_x0 + 36, card_y0 + 34, (card_x1 - card_x0) - 72
 check_circle(d, x + 20, y + 22, 20, MINT)
-text(d, (x + 56, y + 22), "Added to garage", 34, MINT, bold=True, anchor="lm")
-text_condensed(im, (x, y + 56), "Lamborghini Urus", 48, TEXT)
+# Header: "Added to garage" single line on its own row, X far right
+# of that row only; name/total share the next baseline (device fix).
+text(d, (x + 56, y + 22), "Added to garage", 32, MINT, bold=True, anchor="lm")
+d.ellipse([x + inner_w - 52, y - 4, x + inner_w, y + 48], fill=RAISED)
+d.line([(x + inner_w - 38, y + 8), (x + inner_w - 14, y + 36)], fill=MUTED, width=5)
+d.line([(x + inner_w - 14, y + 8), (x + inner_w - 38, y + 36)], fill=MUTED, width=5)
+text_condensed(im, (x, y + 62), "Lamborghini Urus", 48, TEXT)
 text_condensed(im, (x + inner_w, y + 44), "+$369,375", 66, MINT, anchor="ra")
 d = ImageDraw.Draw(im, "RGBA")
 y += 150
@@ -531,20 +536,18 @@ for i, (photo, title, cat, val, bonus, cy_) in enumerate(cards):
     x = 40 + (i % 2) * 360
     y = 382 + (i // 2) * 512
     w = 340
+    # Fixed card height per row; photo clipped to its 4:3 box inside
+    # the padding, text block below it (device overlap fix).
     rr(d, [x, y, x + w, y + 472], 36, fill=CARD, outline=HAIR, width=2)
-    paste_rounded(im, photo_cover(photo, w - 40, 224, cy_), x + 20, y + 20, 24)
+    paste_rounded(im, photo_cover(photo, w - 40, 225, cy_), x + 20, y + 20, 24)
     d = ImageDraw.Draw(im, "RGBA")
-    t = title
-    while tw(d, t, 29, bold=True) > w - 40 and len(t) > 4:
-        t = t[:-2]
-    if t != title:
-        t = t.rstrip() + "…"
-    text(d, (x + 20, y + 268), t, 29, TEXT, bold=True)
-    text(d, (x + 20, y + 316), cat, 26, CYAN, bold=True)
-    text_condensed(im, (x + 20, y + 356), val, 40, MINT)
+    for j, line in enumerate(wrap(d, title, 29, w - 40, bold=True)[:2]):
+        text(d, (x + 20, y + 262 + j * 38), line, 29, TEXT, bold=True)
+    text(d, (x + 20, y + 346), cat, 26, CYAN, bold=True)
+    text_condensed(im, (x + 20, y + 384), val, 40, MINT)
     d = ImageDraw.Draw(im, "RGBA")
     if bonus:
-        text(d, (x + 20, y + 430), bonus, 25, PINK, bold=True)
+        text(d, (x + 20, y + 436), bonus, 25, PINK, bold=True)
 save(im, "04-garage.png")
 
 # ---------- 05 Vice catalog ----------

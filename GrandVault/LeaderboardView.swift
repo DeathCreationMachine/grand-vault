@@ -20,7 +20,7 @@ struct LeaderboardSheet: View {
                     Image(systemName: "trophy.fill")
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(Theme.gold)
-                        .shadow(color: Theme.gold.opacity(0.5), radius: 6)
+                        .shadow(color: Theme.gold.opacity(0.3), radius: 5)
                     Text("Leaderboard")
                         .font(Theme.display(26, .heavy))
                         .tracking(-0.5)
@@ -99,7 +99,7 @@ struct LeaderboardSheet: View {
             .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
             .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius)
                 .stroke(Theme.mint.opacity(0.6), lineWidth: 1.5))
-            .shadow(color: Theme.mint.opacity(0.25), radius: 12)
+            .shadow(color: Theme.mint.opacity(0.15), radius: 8)
         } else {
             PrimaryButton(title: "Scan your first vehicle") { dismiss() }
         }

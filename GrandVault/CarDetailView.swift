@@ -107,7 +107,7 @@ struct VehicleDetailSheet: View {
                                     .font(Theme.display(30, .heavy))
                                     .tracking(-0.5)
                                     .foregroundStyle(Theme.mint)
-                                    .shadow(color: Theme.mint.opacity(0.35), radius: 8)
+                                    .shadow(color: Theme.mint.opacity(0.2), radius: 6)
                             }
                         }
                         .padding(16)

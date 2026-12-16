@@ -65,6 +65,47 @@ placeholders; World First, streaks and bounties are real (World
 First depends on the `/claim` endpoint being deployed — until then
 it simply earns no row). Values/specs remain AI/catalog estimates.
 
+### Unslop within this identity (2026-12-16, build 1.0 (5))
+
+Craft pass following **unslop** by Damir Sokolovsky
+([@heydamir](https://x.com/heydamir)), CC BY 4.0 —
+https://github.com/heydamir/unslop — applied *inside* the reference
+identity above, not against it: the full-bleed camera, navy/mint/
+gold/cyan/pink HUD, breakdown card, streak and bounties stay, since
+the owner asked for that look and approved it on device. Direction:
+product = scan real cars, grow a garage, rank by value; character =
+arcade, nocturnal, competitive; world = neon street at night;
+moments = the car photo and the result card; signature = parking-bay
+brackets + connector dot. What the pass fixed is the chrome around
+those moments:
+
+- **Spacing:** 4pt rhythm (garage card spacing 7→8, padding 10→12,
+  breakdown rows 7/10→8/12, streak banner 14/10→12/16/12, filter
+  pills 18/42→16/40, primary/secondary buttons 54→52, bounty row
+  42→44); equal things equal sizes (garage cards stretch to row
+  height, two-line title reserve).
+- **Colour/glow:** glows now belong to the moments only (result-card
+  gold border, centre button, connector). Chrome glows removed
+  (logo tile, selected filter) or halved (primary button, leaderboard
+  trophy/own card, profile avatar, detail total, side buttons,
+  bounties-complete, streak flame); Vice preview shadow is neutral
+  black; hairlines quieter (cyan 22%→16%).
+- **Type:** UI text default weight semibold→medium so bold/heavy
+  actually mean emphasis (headlines/numbers stay heavy rounded);
+  money format consistent (`$812K`, not `$812k`).
+- **Details/touch:** collapsed card radius 22→20 (radius by size);
+  close buttons 36→40pt, result-card X/chevron hit areas 26/28→36pt
+  with the same visuals.
+- **Motion:** result-card spring damping 0.82→0.92 (less bounce),
+  one ease-out curve elsewhere, press scale 0.97.
+- **Layout bugs found on device (same build):** garage photos used a
+  bare `scaledToFill` image that overflowed its frame, covering card
+  text and the next grid row — `VehiclePhotoView` now uses the
+  bounded-overlay pattern and garage photos sit in a fixed 4:3 box
+  inside card padding; result-card header restructured so "Added to
+  garage" is one line on its own row (X at its far right) and the
+  car name + total share the next baseline without wrapping.
+
 ---
 
 ## History: clean-room scanner + unslop pass (superseded 2026-12-16)

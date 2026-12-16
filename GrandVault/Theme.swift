@@ -17,7 +17,7 @@ enum Theme {
     static let navyCard = Color(red: 0.027, green: 0.071, blue: 0.133)    // #071222
     static let raised = Color(red: 0.063, green: 0.122, blue: 0.204)      // #101F34
     static let pillBg = Color(red: 0.020, green: 0.055, blue: 0.102).opacity(0.88)
-    static let hairline = Color(red: 0.35, green: 0.75, blue: 0.90).opacity(0.22)
+    static let hairline = Color(red: 0.35, green: 0.75, blue: 0.90).opacity(0.16)
     static let textPrimary = Color.white
     static let textSecondary = Color(red: 0.741, green: 0.812, blue: 0.878) // #BDCF E0
     static let textMuted = Color(red: 0.510, green: 0.600, blue: 0.702)   // #8299B3
@@ -62,11 +62,11 @@ enum Theme {
         .timingCurve(0.22, 1, 0.36, 1, duration: duration)
     }
     static func springy() -> Animation {
-        .spring(response: 0.38, dampingFraction: 0.82)
+        .spring(response: 0.34, dampingFraction: 0.92)
     }
 
     // MARK: Type — heavy rounded display, bold UI text, mono plate data
-    static func font(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
+    static func font(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight)
     }
     /// Condensed-feeling headline/number face: SF Rounded heavy.
@@ -105,7 +105,7 @@ enum Theme {
             let m = Double(value) / 1_000_000
             return m >= 10 ? String(format: "$%.1fM", m) : String(format: "$%.2fM", m)
         }
-        if value >= 1_000 { return "$\(value / 1_000)k" }
+        if value >= 1_000 { return "$\(value / 1_000)K" }
         return "$\(value)"
     }
 }
@@ -158,8 +158,8 @@ extension View {
         background(ChamferedRect(cut: cut, topNotch: topNotch).fill(Theme.navyCard.opacity(0.97)))
             .overlay(ChamferedRect(cut: cut, topNotch: topNotch)
                 .stroke(Theme.goldGradient, lineWidth: 2.5))
-            .shadow(color: Theme.gold.opacity(0.55), radius: 14)
-            .shadow(color: Theme.gold.opacity(0.30), radius: 34)
+            .shadow(color: Theme.gold.opacity(0.40), radius: 10)
+            .shadow(color: Theme.gold.opacity(0.18), radius: 24)
     }
 }
 

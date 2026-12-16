@@ -44,7 +44,7 @@ struct GarageSheet: View {
                             .foregroundStyle(Theme.textMuted)
                     }
                     .padding(.horizontal, 14)
-                    .frame(height: 42)
+                    .frame(height: 44)
                     .background(RoundedRectangle(cornerRadius: Theme.controlRadius).fill(Theme.card))
                     .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius)
                         .stroke(Theme.gold.opacity(0.45), lineWidth: 1))
@@ -212,22 +212,32 @@ struct GarageCard: View {
     let vehicle: ScannedVehicle
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
+            // Fixed aspect ratio inside the card padding; the photo
+            // is clipped to this box and can never cover the text.
             VehiclePhotoView(vehicle: vehicle, cornerRadius: 12)
-                .frame(height: 112)
+                .aspectRatio(4 / 3, contentMode: .fit)
                 .frame(maxWidth: .infinity)
             Text(vehicle.title)
                 .font(Theme.font(15, .bold))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(2)
+                .minimumScaleFactor(0.85)
                 .multilineTextAlignment(.leading)
+                // Reserve two title lines so every card in a row
+                // lines up regardless of name length.
+                .frame(height: 38, alignment: .topLeading)
             Text(vehicle.category + (vehicle.isDemo ? " · Demo" : ""))
                 .font(Theme.font(13, .bold))
                 .foregroundStyle(Theme.cyan)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text(Theme.money(vehicle.totalValueUSD))
                 .font(Theme.display(18, .heavy))
                 .tracking(-0.5)
                 .foregroundStyle(Theme.mint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             if vehicle.viceBonusUSD > 0 {
                 ViceBonusText(bonusUSD: vehicle.viceBonusUSD)
             }
@@ -235,10 +245,14 @@ struct GarageCard: View {
                 Text("\(tier) rarity")
                     .font(Theme.font(12, .bold))
                     .foregroundStyle(Theme.goldPale)
+                    .lineLimit(1)
             }
+            Spacer(minLength: 0)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        // Stretch to the grid row height (tallest card) so row
+        // mates share one card height and never overlap.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
         .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius)
             .stroke(Theme.hairline, lineWidth: 1))
@@ -274,12 +288,15 @@ struct ViceCard: View {
                 .font(Theme.font(15, .bold))
                 .foregroundStyle(found ? Theme.textPrimary : Theme.textSecondary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text(vice.realName)
                 .font(Theme.font(13))
                 .foregroundStyle(Theme.textMuted)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -351,7 +368,7 @@ struct VicePreviewOverlay: View {
             .clipShape(RoundedRectangle(cornerRadius: Theme.sheetRadius))
             .overlay(RoundedRectangle(cornerRadius: Theme.sheetRadius)
                 .stroke(Theme.cyan.opacity(0.5), lineWidth: 1.5))
-            .shadow(color: Theme.cyan.opacity(0.25), radius: 18)
+            .shadow(color: Color.black.opacity(0.45), radius: 16)
             .padding(.horizontal, Theme.pagePadding)
         }
     }
