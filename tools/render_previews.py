@@ -528,10 +528,10 @@ text(d, (124, 304), "Bounty credit", 29, SECONDARY, bold=True, anchor="lm")
 text_condensed(im, (W - 300, 282), "+$3,000", 36, GOLD, anchor="ra")
 d = ImageDraw.Draw(im, "RGBA")
 text(d, (W - 64, 304), "included in total", 24, MUTED, bold=True, anchor="rm")
-cards = [(SUV, "2024 Lamborghini Urus", "SUVs", "$369,375", "+$50,625 Vice bonus", 0.40),
-         (HERO, "2024 Ford Mustang GT", "Muscle", "$53,750", "+$10,750 Vice bonus", 0.55),
-         (SEDAN, "2022 Hyundai Sonata", "Sedans", "$31,500", None, 0.45),
-         (SUV, "2023 Toyota Corolla Cross", "SUVs", "$28,500", None, 0.42)]
+cards = [(SUV, "Lamborghini Urus", "SUVs", "$369,375", "+$50,625 Vice bonus", 0.40),
+         (HERO, "Ford Mustang GT", "Muscle", "$53,750", "+$10,750 Vice bonus", 0.55),
+         (SEDAN, "Hyundai Sonata", "Sedans", "$31,500", None, 0.45),
+         (SUV, "Toyota Corolla Cross", "SUVs", "$28,500", None, 0.42)]
 for i, (photo, title, cat, val, bonus, cy_) in enumerate(cards):
     x = 40 + (i % 2) * 360
     y = 382 + (i // 2) * 512
@@ -626,7 +626,7 @@ im.paste(photo_cover(SUV, W, 560, 0.40), (0, 0))
 d = ImageDraw.Draw(im, "RGBA")
 close_btn(d, W - 112, 40)
 y = 596
-text_condensed(im, (40, y), "2024 Lamborghini Urus", 52, TEXT)
+text_condensed(im, (40, y), "Lamborghini Urus", 52, TEXT)
 d = ImageDraw.Draw(im, "RGBA")
 y += 80
 text(d, (40, y), "SUVs", 27, CYAN, bold=True)

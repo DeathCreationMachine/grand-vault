@@ -29,7 +29,7 @@ struct VehicleDetailSheet: View {
                     }
 
                     VStack(alignment: .leading, spacing: 16) {
-                        Text(vehicle.title + (vehicle.trim.isEmpty ? "" : " \(vehicle.trim)"))
+                        Text(vehicle.title)
                             .font(Theme.display(27, .heavy))
                             .tracking(-0.5)
                             .foregroundStyle(Theme.textPrimary)

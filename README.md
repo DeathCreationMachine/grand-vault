@@ -148,3 +148,10 @@ sample garage previews the garage before the first real scan.
 
 Open `GrandVault.xcodeproj` in Xcode 15+ and run on a device for the
 camera, or use the manual Codemagic workflows (see `codemagic.yaml`).
+
+- Year display removed 2026-12-16 (Abdulrahman's call): the AI cannot
+  reliably tell the exact year from a photo, so the app shows make +
+  model (+ trim) only. The year estimate stays internal (value
+  formula, Codable field, backend contract unchanged) and is never
+  shown; the correction picker has no year stepper, and the old
+  "older than 2015" bounty was replaced with "Scan a white car".

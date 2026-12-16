@@ -145,3 +145,8 @@ device identifier (no photo/alias/location). In-app privacy/terms
 text was updated to disclose this; hosted privacy/terms URLs must
 match before submission, and App Privacy answers should be rechecked
 for the device identifier.
+
+- 2026-12-16: year removed from all user-facing display (result card,
+  garage, detail, correction picker, help copy) per Abdulrahman —
+  exact year is not reliably identifiable from a photo. Internal
+  year estimate retained for valuation only; backend unchanged.

@@ -267,3 +267,6 @@ Seeded Top 50 leaderboard, simulated referral credit, local-only
 persistence, generated catalog specs/values, offline identification
 is body-style only. No monetization, ads, feed, map, friends, chat or
 history.
+
+- 2026-12-16: titles are make + model (+ trim), no year anywhere
+  user-facing (Abdulrahman's call; AI year guesses undermined trust).

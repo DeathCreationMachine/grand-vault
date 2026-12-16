@@ -100,9 +100,9 @@ struct ScanView: View {
                                 onPickCatalog: { entry in
                                     applyCorrection(entry, to: vehicle)
                                 },
-                                onPickDatabase: { make, model, year in
+                                onPickDatabase: { make, model in
                                     applyDatabaseCorrection(make: make, model: model,
-                                                            year: year, to: vehicle)
+                                                            to: vehicle)
                                 })
                 .environmentObject(store)
                 .presentationDragIndicator(.hidden)
@@ -428,7 +428,7 @@ struct ScanView: View {
                 .accessibilityLabel("Dismiss result")
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(vehicle.shortTitle + (vehicle.trim.isEmpty ? "" : " \(vehicle.trim)"))
+                Text(vehicle.shortTitle)
                     .font(Theme.display(23, .heavy))
                     .tracking(-0.5)
                     .foregroundStyle(Theme.textPrimary)
@@ -908,13 +908,14 @@ struct ScanView: View {
     /// a Vice equivalent) supplies category, specs and value when one
     /// exists, otherwise the scanned category is kept and the value
     /// comes from the category formula.
-    private func applyDatabaseCorrection(make: String, model: String, year: Int,
+    private func applyDatabaseCorrection(make: String, model: String,
                                          to vehicle: ScannedVehicle) {
+        // No year is picked or shown (2026-12-16): the internal year
+        // estimate from the original scan is kept for valuation only.
         if let entry = VehicleCatalog.match(make: make, model: model) {
             var updated = vehicle
             updated.make = make
             updated.model = model
-            updated.year = year
             updated.category = entry.category
             updated.valueUSD = entry.valueUSD
             updated.weightKg = entry.weightKg
@@ -934,9 +935,8 @@ struct ScanView: View {
         var updated = vehicle
         updated.make = make
         updated.model = model
-        updated.year = year
         updated.trim = ""
-        updated.valueUSD = VehicleValuation.estimate(category: updated.category, year: year)
+        updated.valueUSD = VehicleValuation.estimate(category: updated.category, year: updated.year)
         let typical = VehicleCatalog.typicalSpecs(category: updated.category)
         updated.weightKg = typical.weightKg
         updated.powerHp = typical.powerHp
@@ -1103,12 +1103,12 @@ struct BountiesSheet: View {
 
 /// "Not this vehicle?" — quick picks from the bundled catalog first,
 /// then every make/model in the free NHTSA vPIC database: search a
-/// make, tap it, pick the model and year. Your photo, colour and
+/// make, tap it, pick the model. Your photo, colour and
 /// scan date stay the same either way.
 struct CorrectionSheet: View {
     let vehicle: ScannedVehicle
     var onPickCatalog: (VehicleCatalogEntry) -> Void
-    var onPickDatabase: (String, String, Int) -> Void
+    var onPickDatabase: (String, String) -> Void
     @Environment(\.dismiss) var dismiss
     @State private var query = ""
     @State private var makes: [String] = []
@@ -1118,15 +1118,13 @@ struct CorrectionSheet: View {
     @State private var models: [String] = []
     @State private var modelsLoading = false
     @State private var modelsFailed = false
-    @State private var correctionYear: Int
 
     init(vehicle: ScannedVehicle,
          onPickCatalog: @escaping (VehicleCatalogEntry) -> Void,
-         onPickDatabase: @escaping (String, String, Int) -> Void) {
+         onPickDatabase: @escaping (String, String) -> Void) {
         self.vehicle = vehicle
         self.onPickCatalog = onPickCatalog
         self.onPickDatabase = onPickDatabase
-        _correctionYear = State(initialValue: vehicle.year)
     }
 
     private var trimmedQuery: String {
@@ -1241,7 +1239,7 @@ struct CorrectionSheet: View {
                             Text(entry.displayName)
                                 .font(Theme.font(15, .bold))
                                 .foregroundStyle(Theme.textPrimary)
-                            Text("\(entry.category) · \(entry.yearFrom)–\(entry.yearTo)")
+                            Text(entry.category)
                                 .font(Theme.mono(12))
                                 .foregroundStyle(Theme.textMuted)
                         }
@@ -1335,16 +1333,6 @@ struct CorrectionSheet: View {
                 .font(Theme.display(19, .heavy))
                 .foregroundStyle(Theme.textPrimary)
             Spacer()
-            Text("Year")
-                .font(Theme.font(13))
-                .foregroundStyle(Theme.textSecondary)
-            Stepper(value: $correctionYear,
-                    in: 1950...(VehicleValuation.currentYear + 1)) {
-                Text("\(correctionYear)")
-                    .font(Theme.mono(15))
-                    .foregroundStyle(Theme.textPrimary)
-            }
-            .fixedSize()
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
@@ -1386,16 +1374,13 @@ struct CorrectionSheet: View {
         } else {
             ForEach(visibleModels, id: \.self) { model in
                 Button {
-                    onPickDatabase(MakeNormalizer.normalized(make), model, correctionYear)
+                    onPickDatabase(MakeNormalizer.normalized(make), model)
                 } label: {
                     HStack {
                         Text(model)
                             .font(Theme.font(15, .bold))
                             .foregroundStyle(Theme.textPrimary)
                         Spacer()
-                        Text("\(correctionYear)")
-                            .font(Theme.mono(13))
-                            .foregroundStyle(Theme.textMuted)
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
@@ -1426,7 +1411,7 @@ struct HelpSheet: View {
         ("Scan a real vehicle",
          "Point the camera at a real vehicle in public, frame the whole vehicle, then press and hold the mint scan button for 1 second to lock. The percentage under the button tracks the lock and identification."),
         ("We estimate the value",
-         "The scan photo is sent to Grand Vault AI, which identifies the make, model, year and trim and estimates the base value. If the identification is wrong, tap Not this vehicle? on the result card and pick the right one."),
+         "The scan photo is sent to Grand Vault AI, which identifies the make, model and trim and estimates the base value. If the identification is wrong, tap Not this vehicle? on the result card and pick the right one."),
         ("Bonuses stack on the base value",
          "World First: +50% if nobody has claimed that make and model before. Vice bonus: +25% when the car matches a Vice vehicle. Rarity: Rare +$2,500, Epic +$7,500, Legendary +$15,000, based on base value. The result card shows every row you earned; tap it to collapse or expand."),
         ("Keep your streak alive",

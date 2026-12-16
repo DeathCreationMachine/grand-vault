@@ -80,19 +80,25 @@ struct ScannedVehicle: Identifiable, Codable, Hashable {
     /// correcting again.
     var claimedKey: String?
 
+    /// Display name: make + model + trim, never the year. The AI
+    /// cannot reliably tell the exact year from a photo (the same
+    /// model looks identical for years), so the year estimate stays
+    /// internal — it only feeds the value formula. Abdulrahman's
+    /// call, 2026-12-16.
     var title: String {
-        // Offline body-style estimates have no make and no known year;
-        // the model field already reads e.g. "Sedan (estimate)".
+        // Offline body-style estimates have no make; the model field
+        // already reads e.g. "Sedan (estimate)".
         if make.isEmpty { return model }
-        if model.isEmpty { return "\(year) \(make)" }
-        return "\(year) \(make) \(model)"
+        var parts = [make]
+        if !model.isEmpty { parts.append(model) }
+        let t = trim.trimmingCharacters(in: .whitespaces)
+        if !t.isEmpty && !model.lowercased().hasSuffix(t.lowercased()) {
+            parts.append(t)
+        }
+        return parts.joined(separator: " ")
     }
-    /// Name without the year, for the result card headline.
-    var shortTitle: String {
-        if make.isEmpty { return model }
-        if model.isEmpty { return make }
-        return "\(make) \(model)"
-    }
+    /// Same as title (kept for the result-card call sites).
+    var shortTitle: String { title }
     /// Final total: base + earned bonus rows only.
     var totalValueUSD: Int {
         valueUSD + viceBonusUSD
@@ -247,8 +253,10 @@ struct Bounty: Identifiable {
         Bounty(id: "coupeSports", title: "Scan a coupe or sports car", target: 1) { scans in
             scans.filter { ["Coupes", "Sports", "Super"].contains($0.category) }.count
         },
-        Bounty(id: "older2015", title: "Scan a car older than 2015", target: 1) { scans in
-            scans.filter { !$0.make.isEmpty && $0.year < 2015 }.count
+        // Replaced the old "older than 2015" bounty 2026-12-16: the
+        // year is no longer shown or trusted, so no bounty keys on it.
+        Bounty(id: "white", title: "Scan a white car", target: 1) { scans in
+            scans.filter { $0.colorName.lowercased().contains("white") }.count
         },
         Bounty(id: "sedan", title: "Scan a sedan", target: 1) { scans in
             scans.filter { $0.category == "Sedans" }.count
