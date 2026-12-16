@@ -49,8 +49,8 @@ struct ProfileSheet: View {
                                 Text("Includes +\(Theme.money(store.bountyCreditUSD)) bounty credit")
                                     .font(Theme.font(13, .bold))
                                     .foregroundStyle(Theme.gold)
+                                    .padding(.top, 4)
                             }
-                                .padding(.top, 4)
                         }
 
                         PrimaryButton(title: "Refer", systemName: "person.badge.plus") {
