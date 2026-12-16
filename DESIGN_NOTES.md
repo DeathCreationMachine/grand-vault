@@ -146,12 +146,20 @@ alerts.
   flat category silhouettes (muted grey + lock when locked, primary
   colour on raised surface when found).
 - **Identification honesty:** on-device Vision cannot reliably name exact
-  make/model, so the result is presented as an estimate with a
-  searchable correction picker. Real identification comes from the
-  bring-your-own-key Scanner AI mode (see PUBLISHING.md).
+  make/model, so the offline fallback is presented as a body-style
+  estimate ("Sedan (estimate)") with a searchable correction picker —
+  never a guessed car. Real identification comes from the Grand Vault
+  AI backend by default (Workers AI vision; photo sent for
+  identification only, not stored server-side), or the user's own
+  Scanner AI key when saved. The correction picker searches the free
+  NHTSA vPIC make/model database beyond the bundled quick picks.
+  The 90-second fair-play check compares photo similarity only, so
+  different cars of the same type are never refused as duplicates.
+  See PUBLISHING.md.
 
 ## Placeholders
 
 Seeded Top 50 leaderboard, simulated referral credit, local-only
-persistence, generated catalog specs/values, on-device identification
-limits. No monetization, ads, feed, map, friends, chat or history.
+persistence, generated catalog specs/values, offline identification
+is body-style only. No monetization, ads, feed, map, friends, chat or
+history.

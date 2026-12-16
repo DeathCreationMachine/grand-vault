@@ -78,6 +78,11 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
+        # Internal testing only: no submit_to_testflight, so the build
+        # is NOT submitted for TestFlight beta review (that needs Beta
+        # App test info and is for external testers). beta_groups
+        # assigns the internal group directly. If a build ever lands
+        # unassigned, add it to the Internal Manual group manually in
+        # App Store Connect — no beta review is involved either way.
         beta_groups:
           - Internal Manual

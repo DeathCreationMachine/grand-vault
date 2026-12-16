@@ -3,11 +3,17 @@ import UIKit
 import Vision
 import Security
 
-/// Scanner identification. Two engines behind one protocol:
+/// Scanner identification. Three engines behind one protocol, in
+/// priority order (see ScannerEngine):
+///  - AIIdentificationService: the user's own OpenAI-compatible vision
+///    endpoint + key (Keychain only), when they have saved a key.
+///  - BackendIdentificationService (default): Grand Vault's backend
+///    (Cloudflare Worker + Workers AI vision model). The scan photo is
+///    sent for identification only; the backend is stateless and does
+///    not store it.
 ///  - OnDeviceIdentificationService: Vision classification + colour,
-///    fully offline, honest about its limits, correction picker in UI.
-///  - AIIdentificationService: user-supplied OpenAI-compatible vision
-///    endpoint + key (Keychain only). Falls back to on-device on error.
+///    fully offline. It only knows body style, so it returns an honest
+///    category-level estimate — never a guessed make/model.
 protocol IdentificationService {
     func identify(image: UIImage) async throws -> IdentificationResult
 }
@@ -61,14 +67,21 @@ struct OnDeviceIdentificationService: IdentificationService {
             throw IdentificationError.noVehicleFound
         }
 
+        // Honest category-level result. Vision knows the body style,
+        // not the make/model/year, so none is invented: make stays
+        // empty (title renders as e.g. "Sedan (estimate)"), the year is
+        // an assumed age used only for the value formula, and the
+        // correction picker offers real candidates to pick from.
         let candidates = Array(VehicleCatalog.all.filter { $0.category == category }.prefix(12))
-        guard let top = candidates.first else { throw IdentificationError.noVehicleFound }
+        let assumedYear = VehicleValuation.currentYear - 5
         return IdentificationResult(
-            year: top.midYear, make: top.make, model: top.model, trim: "",
-            category: top.category, colorName: color, valueUSD: top.valueUSD,
-            confidence: min(bestConfidence, 0.85), isRealVehicle: true,
+            year: assumedYear, make: "",
+            model: VehicleCategories.estimateName(for: category), trim: "",
+            category: category, colorName: color,
+            valueUSD: VehicleValuation.estimate(category: category, year: assumedYear),
+            confidence: min(bestConfidence * 0.6, 0.45), isRealVehicle: true,
             candidates: candidates,
-            sourceNote: "On-device estimate — tap “Not this vehicle?” to correct it.")
+            sourceNote: "Offline body-style estimate — connect to identify the exact car, or tap Not this vehicle? to pick it.")
     }
 
     private func classify(cgImage: CGImage) async throws -> [VNClassificationObservation] {
@@ -275,28 +288,46 @@ struct AIIdentificationService: IdentificationService {
                     ? "That does not look like a real vehicle. Screens, prints, toys and models do not count — scan a real vehicle in public."
                     : reason)
         }
-        let make = str("make"), model = str("model")
-        guard !make.isEmpty else {
+        let rawMake = str("make")
+        guard !rawMake.isEmpty else {
             throw IdentificationError.aiFailed("Scanner AI could not identify this vehicle.")
         }
+        let make = MakeNormalizer.normalized(rawMake)
+        let model = MakeNormalizer.modelWithoutMakePrefix(make: make, model: str("model"))
         let matched = VehicleCatalog.match(make: make, model: model)
+        let category = VehicleCategories.normalized(
+            str("category"), fallback: matched?.category ?? "Other")
+        let rawYear = int("year")
+        let year = (1950...(VehicleValuation.currentYear + 1)).contains(rawYear)
+            ? rawYear : (matched?.midYear ?? VehicleValuation.currentYear - 5)
         let value = int("estimated_value_usd")
         return IdentificationResult(
-            year: int("year") > 0 ? int("year") : (matched?.midYear ?? 2022),
+            year: year,
             make: make, model: model, trim: str("trim"),
-            category: str("category").isEmpty ? (matched?.category ?? "Other") : str("category"),
+            category: category,
             colorName: str("color").isEmpty ? "Unknown" : str("color"),
-            valueUSD: value > 0 ? value : (matched?.valueUSD ?? 20000),
-            confidence: min(max(dbl("confidence"), 0), 1),
+            valueUSD: VehicleValuation.isSane(value)
+                ? value
+                : (matched?.valueUSD
+                   ?? VehicleValuation.estimate(category: category, year: year)),
+            confidence: IdentificationResult.normalizedConfidence(dbl("confidence")),
             isRealVehicle: true,
-            candidates: matched.map { [$0] } ?? [],
-            sourceNote: "Identified by Scanner AI.")
+            candidates: matched.map { [$0] }
+                ?? Array(VehicleCatalog.all.filter { $0.category == category }.prefix(12)),
+            sourceNote: "Identified by your Scanner AI — tap Not this vehicle? to correct it.")
     }
 }
 
-/// Picks AI when a key is saved, otherwise on-device. AI errors fall back
-/// to on-device with the failure surfaced in the result note — except a
-/// fair-play rejection, which is final.
+/// Identification priority:
+///  1. The user's own Scanner AI key, when saved in Profile. If that
+///     fails, fall back to the offline estimate only — a user who
+///     configured their own endpoint is not silently rerouted to the
+///     Grand Vault backend.
+///  2. The Grand Vault AI backend (default).
+///  3. The offline on-device body-style estimate, when the backend is
+///     unreachable or errors.
+/// A "not a real vehicle" verdict from either AI engine is final and
+/// never falls back.
 struct ScannerEngine {
     static func identify(image: UIImage) async throws -> IdentificationResult {
         if let key = KeychainStore.loadKey(), !key.isEmpty {
@@ -306,11 +337,22 @@ struct ScannerEngine {
             } catch let error as IdentificationError {
                 if case .notRealVehicle = error { throw error }
                 var fallback = try await OnDeviceIdentificationService().identify(image: image)
-                fallback.sourceNote = "Scanner AI failed (\(error.localizedDescription)) Showing the on-device estimate instead."
+                fallback.sourceNote = "Your Scanner AI failed (\(error.localizedDescription)) " + fallback.sourceNote
                 return fallback
             }
         }
-        return try await OnDeviceIdentificationService().identify(image: image)
+        do {
+            return try await BackendIdentificationService().identify(image: image)
+        } catch let error as IdentificationError {
+            if case .notRealVehicle = error { throw error }
+            var fallback = try await OnDeviceIdentificationService().identify(image: image)
+            fallback.sourceNote = "Could not reach Grand Vault AI. " + fallback.sourceNote
+            return fallback
+        } catch {
+            var fallback = try await OnDeviceIdentificationService().identify(image: image)
+            fallback.sourceNote = "Could not reach Grand Vault AI. " + fallback.sourceNote
+            return fallback
+        }
     }
 }
 
@@ -322,5 +364,290 @@ extension UIImage {
         let newSize = CGSize(width: size.width * scale, height: size.height * scale)
         let renderer = UIGraphicsImageRenderer(size: newSize)
         return renderer.image { _ in draw(in: CGRect(origin: .zero, size: newSize)) }
+    }
+}
+
+extension IdentificationResult {
+    /// Confidence as 0...1; a 0...100 percentage is scaled down.
+    static func normalizedConfidence(_ raw: Double) -> Double {
+        if raw > 1 && raw <= 100 { return raw / 100 }
+        return min(max(raw, 0), 1)
+    }
+}
+
+// MARK: - Grand Vault AI backend (default)
+
+/// Default identification: POST the scan photo (downscaled to at most
+/// 1024px, JPEG ~0.7) to the Grand Vault backend, a stateless
+/// Cloudflare Worker running a Workers AI vision model. The photo is
+/// sent for identification only and is not stored server-side; no
+/// alias, account or location is sent with it.
+///
+/// Contract:
+///   POST /identify  {"image_base64": "<base64 JPEG>"}
+///   200 {"is_real_vehicle": bool, "make": string, "model": string,
+///        "year_estimate": int|null, "year_range": [int, int]|null,
+///        "trim": string, "body_category": string, "color": string,
+///        "value_usd_estimate": int|null, "confidence": number,
+///        "source": "workers-ai"}
+///   Errors: {"error": string} with 400/413/429/502.
+struct BackendIdentificationService: IdentificationService {
+    static let endpoint = URL(string: "https://grand-vault-api.abdulrahman-apps.workers.dev/identify")!
+
+    func identify(image: UIImage) async throws -> IdentificationResult {
+        let scaled = image.scaledForUpload(maxDimension: 1024)
+        guard let jpeg = scaled.jpegData(compressionQuality: 0.7) else {
+            throw IdentificationError.aiFailed("Could not prepare the photo for identification.")
+        }
+        var request = URLRequest(url: Self.endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(
+            withJSONObject: ["image_base64": jpeg.base64EncodedString()])
+        request.timeoutInterval = 30
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw IdentificationError.aiFailed("Grand Vault AI is unreachable.")
+        }
+        guard let http = response as? HTTPURLResponse else {
+            throw IdentificationError.aiFailed("Grand Vault AI returned an unreadable response.")
+        }
+        guard http.statusCode == 200 else {
+            var serverError: String?
+            if let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                serverError = dict["error"] as? String
+            }
+            if http.statusCode == 429 {
+                throw IdentificationError.aiFailed(serverError ?? "Grand Vault AI is rate limited right now.")
+            }
+            throw IdentificationError.aiFailed(
+                serverError ?? "Grand Vault AI request failed (HTTP \(http.statusCode)).")
+        }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw IdentificationError.aiFailed("Grand Vault AI returned invalid JSON.")
+        }
+        return try Self.parse(obj, image: image)
+    }
+
+    static func parse(_ obj: [String: Any], image: UIImage) throws -> IdentificationResult {
+        func str(_ keys: String...) -> String {
+            for key in keys {
+                if let value = obj[key] as? String,
+                   !value.trimmingCharacters(in: .whitespaces).isEmpty {
+                    return value.trimmingCharacters(in: .whitespaces)
+                }
+            }
+            return ""
+        }
+        func int(_ key: String) -> Int? {
+            if let number = obj[key] as? NSNumber { return number.intValue }
+            if let text = obj[key] as? String { return Int(text) }
+            return nil
+        }
+        func dbl(_ key: String) -> Double {
+            if let number = obj[key] as? NSNumber { return number.doubleValue }
+            if let text = obj[key] as? String { return Double(text) ?? 0 }
+            return 0
+        }
+
+        let isReal = (obj["is_real_vehicle"] as? Bool) ?? true
+        guard isReal else {
+            throw IdentificationError.notRealVehicle(
+                "That does not look like a real vehicle. Screens, prints, toys and models do not count — scan a real vehicle in public.")
+        }
+        let rawMake = str("make")
+        guard !rawMake.isEmpty else {
+            throw IdentificationError.aiFailed("Grand Vault AI could not identify this vehicle.")
+        }
+        let make = MakeNormalizer.normalized(rawMake)
+        // Prefer an explicit vehicle-model key if the backend ever
+        // sends one alongside its own model name; otherwise "model".
+        let model = MakeNormalizer.modelWithoutMakePrefix(
+            make: make, model: str("vehicle_model", "model_name", "car_model", "model"))
+        let matched = VehicleCatalog.match(make: make, model: model)
+        let category = VehicleCategories.normalized(
+            str("body_category", "category"), fallback: matched?.category ?? "Other")
+
+        let validYears = 1950...(VehicleValuation.currentYear + 1)
+        var year: Int?
+        if let estimate = int("year_estimate"), validYears.contains(estimate) {
+            year = estimate
+        } else if let range = obj["year_range"] as? [Any], range.count == 2,
+                  let low = (range[0] as? NSNumber)?.intValue,
+                  let high = (range[1] as? NSNumber)?.intValue,
+                  validYears.contains(low), validYears.contains(high), low <= high {
+            year = (low + high) / 2
+        }
+        let resolvedYear = year ?? matched?.midYear ?? VehicleValuation.currentYear - 5
+
+        let backendValue = int("value_usd_estimate") ?? 0
+        let value = VehicleValuation.isSane(backendValue)
+            ? backendValue
+            : (matched?.valueUSD
+               ?? VehicleValuation.estimate(category: category, year: resolvedYear))
+        let color = str("color")
+        let confidence = IdentificationResult.normalizedConfidence(dbl("confidence"))
+
+        return IdentificationResult(
+            year: resolvedYear, make: make, model: model, trim: str("trim"),
+            category: category,
+            colorName: color.isEmpty
+                ? OnDeviceIdentificationService.dominantColorName(of: image) : color,
+            valueUSD: value,
+            confidence: confidence > 0 ? confidence : 0.7,
+            isRealVehicle: true,
+            candidates: matched.map { [$0] }
+                ?? Array(VehicleCatalog.all.filter { $0.category == category }.prefix(12)),
+            sourceNote: "Identified by Grand Vault AI — tap Not this vehicle? to correct it.")
+    }
+}
+
+// MARK: - Photo perceptual hash (fair play)
+
+/// 8x8 average perceptual hash of a scan photo: the photo is reduced
+/// to 8x8 grayscale, each cell becomes one bit (brighter than the
+/// mean or not), stored as 16 hex characters. Two scans of the same
+/// framing land within a few bits of each other; different vehicles
+/// or framings land far apart. This is the ONLY duplicate signal —
+/// make/model/year/colour never block a scan.
+enum PhotoHash {
+    /// Hamming distance at or below this counts as the same photo.
+    static let duplicateThreshold = 6
+
+    static func averageHash(of image: UIImage) -> String? {
+        guard let cg = image.cgImage else { return nil }
+        var pixels = [UInt8](repeating: 0, count: 8 * 8 * 4)
+        guard let ctx = CGContext(
+            data: &pixels, width: 8, height: 8, bitsPerComponent: 8,
+            bytesPerRow: 8 * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+        var gray: [Double] = []
+        gray.reserveCapacity(64)
+        for index in 0..<64 {
+            let r = Double(pixels[index * 4])
+            let g = Double(pixels[index * 4 + 1])
+            let b = Double(pixels[index * 4 + 2])
+            gray.append(0.299 * r + 0.587 * g + 0.114 * b)
+        }
+        let mean = gray.reduce(0, +) / 64
+        var bits: UInt64 = 0
+        for value in gray {
+            bits = (bits << 1) | (value >= mean ? 1 : 0)
+        }
+        return String(format: "%016llx", bits)
+    }
+
+    /// Bits that differ between two hashes; nil if either is malformed.
+    static func hammingDistance(_ a: String, _ b: String) -> Int? {
+        guard let lhs = UInt64(a, radix: 16), let rhs = UInt64(b, radix: 16) else {
+            return nil
+        }
+        return (lhs ^ rhs).nonzeroBitCount
+    }
+
+    static func isSamePhoto(_ a: String?, _ b: String?) -> Bool {
+        guard let a, let b, let distance = hammingDistance(a, b) else { return false }
+        return distance <= duplicateThreshold
+    }
+}
+
+// MARK: - NHTSA vPIC car database (free, no key)
+
+/// The free US NHTSA vPIC database backs the correction picker, so
+/// almost any make/model can be picked, not just the bundled catalog.
+/// It is US-market data — broad (12k+ makes including obscure ones),
+/// not literally every car ever made. Identification itself is the
+/// vision model; vPIC only supplies names for correction.
+///
+///   GET /api/vehicles/GetAllMakes?format=json
+///   GET /api/vehicles/GetModelsForMake/{make}?format=json
+///
+/// Makes are cached in UserDefaults and refreshed after 30 days (a
+/// stale cache is used if a refresh fails); models are cached per
+/// make. Offline with no cache, the bundled catalog makes are used.
+enum CarDatabaseAPI {
+    private static let base = "https://vpic.nhtsa.dot.gov/api/vehicles"
+    private static let makesCacheKey = "vpicMakesCache"
+    private static let makesCacheDateKey = "vpicMakesCacheDate"
+    private static let modelsCacheKey = "vpicModelsCache"
+
+    private struct MakesResponse: Decodable {
+        struct Row: Decodable { let Make_Name: String? }
+        let Results: [Row]
+    }
+    private struct ModelsResponse: Decodable {
+        struct Row: Decodable { let Model_Name: String? }
+        let Results: [Row]
+    }
+
+    /// All makes (raw vPIC names). Throws only when there is no cache
+    /// and the network fetch fails; callers fall back to bundled makes.
+    static func fetchMakes() async throws -> [String] {
+        let defaults = UserDefaults.standard
+        let cached = defaults.stringArray(forKey: makesCacheKey)
+        let cachedAt = defaults.object(forKey: makesCacheDateKey) as? Date
+        if let cached, !cached.isEmpty, let cachedAt,
+           Date().timeIntervalSince(cachedAt) < 30 * 24 * 60 * 60 {
+            return cached
+        }
+        do {
+            let url = URL(string: "\(base)/GetAllMakes?format=json")!
+            let data = try await fetch(url)
+            let decoded = try JSONDecoder().decode(MakesResponse.self, from: data)
+            let makes = cleaned(decoded.Results.compactMap { $0.Make_Name })
+            guard !makes.isEmpty else { throw IdentificationError.aiFailed("Empty make list.") }
+            defaults.set(makes, forKey: makesCacheKey)
+            defaults.set(Date(), forKey: makesCacheDateKey)
+            return makes
+        } catch {
+            if let cached, !cached.isEmpty { return cached }
+            throw error
+        }
+    }
+
+    /// Models for one make (raw vPIC make name), cached per make.
+    static func fetchModels(make: String) async throws -> [String] {
+        let defaults = UserDefaults.standard
+        var cache = defaults.dictionary(forKey: modelsCacheKey) as? [String: [String]] ?? [:]
+        if let models = cache[make], !models.isEmpty { return models }
+        let pathAllowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+        let encoded = make.addingPercentEncoding(withAllowedCharacters: pathAllowed) ?? make
+        let url = URL(string: "\(base)/GetModelsForMake/\(encoded)?format=json")!
+        let data = try await fetch(url)
+        let decoded = try JSONDecoder().decode(ModelsResponse.self, from: data)
+        let models = cleaned(decoded.Results.compactMap { $0.Model_Name })
+        if !models.isEmpty {
+            cache[make] = models
+            defaults.set(cache, forKey: modelsCacheKey)
+        }
+        return models
+    }
+
+    private static func fetch(_ url: URL) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            throw IdentificationError.aiFailed("Car database request failed.")
+        }
+        return data
+    }
+
+    /// Trim, drop empties, de-duplicate case-insensitively, sort.
+    private static func cleaned(_ names: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for name in names {
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed.lowercased()).inserted else { continue }
+            result.append(trimmed)
+        }
+        return result.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 }

@@ -18,23 +18,59 @@ Vehicles** earn a +25% bonus.
   driver to see their garage.
 - Vehicle pages show metric specs (kg, hp, Nm, 0–100 km/h, km/h, seats),
   the Vice match, value and bonus.
-- Fair play: same vehicle type/year/colour once per 90 seconds; screens,
-  prints, toys and models do not count.
+- Fair play: the same vehicle can be added once per 90 seconds (checked
+  by photo similarity, not by make/model/year/colour, so different cars
+  of the same type scan back to back); screens, prints, toys and models
+  do not count.
 
 ## Identification
 
-Two engines behind one `IdentificationService` protocol:
+Three engines behind one `IdentificationService` protocol, in priority
+order:
 
-1. **On-device (default, offline):** Vision classification + dominant
-   colour produce a best-match estimate with a searchable
-   "Not this vehicle?" correction picker. Honest but limited — it knows
-   body style better than exact make/model.
-2. **Scanner AI (bring your own key):** Profile → Scanner AI. Paste an
-   OpenAI-compatible API key (stored in the Keychain only), endpoint and
-   model. Scan photos are sent to that vision model, which returns strict
-   JSON (make/model/year/trim/category/colour/value/confidence and a
-   real-vehicle check). Errors fall back to on-device with a clear note;
-   a "not a real vehicle" verdict shows the fair-play rejection.
+1. **Scanner AI (bring your own key, optional override):** Profile →
+   Scanner AI. Paste an OpenAI-compatible API key (stored in the
+   Keychain only), endpoint and model, and scan photos go to that
+   vision model instead of the default backend. If it errors, the app
+   falls back to the offline estimate — it does not silently reroute
+   to the Grand Vault backend.
+2. **Grand Vault AI (default):** the scan photo (downscaled to at most
+   1024px, JPEG ~0.7) is POSTed to
+   `https://grand-vault-api.abdulrahman-apps.workers.dev/identify`, a
+   stateless Cloudflare Worker running a Workers AI vision model. It
+   returns make/model/year/trim/body category/colour/value/confidence
+   and a real-vehicle check. The photo is sent for identification only
+   and is not stored server-side; no alias, account or location is
+   sent with it. A "not a real vehicle" verdict shows the fair-play
+   rejection; other errors fall back to the offline estimate.
+3. **Offline estimate (fallback):** on-device Vision classification +
+   dominant colour. It only knows body style, so it returns an honest
+   category-level result ("Sedan (estimate)") with a formula value —
+   never a guessed make/model presented as fact.
+
+The "Not this vehicle?" correction picker offers quick picks from the
+bundled catalog first, then every make/model in the free **NHTSA vPIC**
+database (no key; `GetAllMakes` / `GetModelsForMake`, cached on
+device). vPIC is US-market data — broad (12k+ makes), not literally
+every car; identification itself is the vision model, vPIC only
+supplies names for correction. A correction that matches the bundled
+catalog (including a Vice equivalent) takes its category, specs,
+value and Vice bonus; otherwise the scanned category is kept, specs
+are category-typical, and the value uses the formula below.
+
+**Value formula** (only when neither the identification source nor
+the bundled catalog gives a value):
+`value = base[category] × 0.88 ^ age`, `age = max(0, currentYear − year)`,
+minimum $800, rounded to the nearest $100. Bases (typical new price):
+Sedans $28k, SUVs $38k, Sports $60k, Super $220k, Muscle $45k,
+Coupes $38k, Compacts $22k, Vans $35k, Utility $42k, Off-Road $45k,
+Motorcycles $14k, Emergency $60k, Service $55k, Industrial $90k,
+Other $25k.
+
+**Duplicate check:** an 8×8 average perceptual hash of the scan photo
+is stored with the scan. A new scan is blocked only if a scan from
+the last 90 seconds has a near-identical photo (Hamming distance
+≤ 6 of 64 bits). Make/model/year/colour never block.
 
 Photo-library scanning and a clearly labelled demo scan (bundled photos)
 are available from the scanner for indoor/simulator use. A labelled

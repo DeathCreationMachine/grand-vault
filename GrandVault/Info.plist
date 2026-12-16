@@ -25,9 +25,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Grand Vault uses the camera to scan real vehicles. Scan photos stay on your iPhone unless you add your own Scanner AI key, in which case the photo is sent to the endpoint you configured.</string>
+	<string>Grand Vault uses the camera to scan real vehicles. The scan photo is sent to Grand Vault AI to identify the vehicle and is not stored there; if you add your own Scanner AI key, it is sent to your endpoint instead.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Grand Vault can identify a vehicle from a photo you choose. The photo stays on your iPhone unless you add your own Scanner AI key.</string>
+	<string>Grand Vault can identify a vehicle from a photo you choose. The photo is sent to Grand Vault AI to identify the vehicle and is not stored there; if you add your own Scanner AI key, it is sent to your endpoint instead.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

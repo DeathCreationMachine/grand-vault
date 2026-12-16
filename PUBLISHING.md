@@ -7,28 +7,38 @@ record has been created for this scanner rebuild, and no build minutes
 have been spent. `codemagic.yaml` is manual-only (no triggers) with two
 workflows: `ios-simulator-check` (unsigned) and `ios-testflight` (signed).
 
-## Scanner AI key handling — read before any public release
+## Identification backend and Scanner AI key handling
 
-- The app ships **without any API key**. Identification defaults to the
-  on-device Vision engine, which works offline.
-- A user may paste **their own** OpenAI-compatible key in
-  Profile → Scanner AI. It is stored only in the iOS Keychain
+- **Default identification is the Grand Vault AI backend:**
+  `POST https://grand-vault-api.abdulrahman-apps.workers.dev/identify`
+  (Cloudflare Worker + Workers AI vision model, source in `backend/`).
+  The app sends only the scan photo (≤1024px JPEG) as
+  `{"image_base64": ...}` — no alias, account or location. The Worker
+  is stateless by design: the photo is processed for identification
+  and not stored server-side. The backend must be deployed and
+  healthy before a TestFlight build is useful; if it is unreachable
+  the app falls back to the honest offline body-style estimate.
+- The app ships **without any API key**. A user may paste **their
+  own** OpenAI-compatible key in Profile → Scanner AI as an override;
+  it is stored only in the iOS Keychain
   (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), never in code,
-  UserDefaults, the repo, or logs. Scan photos go only to the endpoint
-  the user configured, billed to their account.
-- **For a public launch with built-in AI identification, a backend proxy
-  is required.** Never ship a developer key inside the app binary — it
-  will be extracted and abused. The proxy should hold the key server-side,
-  authenticate the app/user, rate-limit per driver, and forward the photo
-  to the vision provider. `AIIdentificationService` already speaks a
-  simple JSON-over-HTTPS shape, so pointing `endpoint` at the proxy is a
-  small change; the proxy must return the same chat-completions envelope
-  or the parser must be adapted.
-- App Store review: disclose in the privacy policy and App Privacy
-  answers that photos are sent to a third-party AI service when the user
-  enables Scanner AI (and, with a proxy, for every scan). The in-app
-  privacy text already covers the bring-your-own-key case; update it if
-  the proxy ships.
+  UserDefaults, the repo, or logs. With a key saved, photos go to the
+  user's endpoint instead of the backend; errors fall back to the
+  offline estimate, never silently to the backend.
+- Never ship a developer key inside the app binary — it will be
+  extracted and abused. That is exactly what the backend avoids: the
+  Workers AI binding lives server-side. Keep rate limiting on the
+  Worker (the app handles HTTP 429 by falling back offline).
+- The correction picker uses the free **NHTSA vPIC** database
+  (US-market makes/models, no key, cached on device). No photo or
+  personal data is sent to NHTSA.
+- App Store review / App Privacy: scan photos are transmitted off
+  device for identification, so the privacy manifest declares
+  Photos or Videos, not linked to identity, not tracking, purpose
+  App Functionality. The in-app privacy text, camera/photo usage
+  strings and this file describe the backend, the bring-your-own-key
+  override and the offline fallback. Hosted privacy/terms URLs must
+  match before submission.
 
 ## Placeholders that need a backend before public launch
 
@@ -41,8 +51,9 @@ workflows: `ios-simulator-check` (unsigned) and `ios-testflight` (signed).
 - **Garage sync** does not exist: garage, photos and alias live on the
   device (JSON in UserDefaults + photos in Documents/ScanPhotos).
   Sign in with Apple currently only links the provider locally.
-- **Vehicle values/specs** are estimates from the bundled catalog
-  (generated ranges per category), not live market data.
+- **Vehicle values/specs** are estimates: backend/catalog values when
+  available, otherwise the documented category formula and
+  category-typical specs. Not live market data.
 
 ## Release sequence (when approved)
 
@@ -59,11 +70,52 @@ workflows: `ios-simulator-check` (unsigned) and `ios-testflight` (signed).
    `ios-testflight` for an internal build and playtest on device
    (camera hold flow, permission denial, demo scan, correction picker).
 6. Before App Store submission: hosted privacy/terms URLs (in-app text
-   exists), screenshots from a real build, App Privacy answers matching
-   the Scanner AI behaviour above, and a decision on the backend proxy.
+   exists), screenshots from a real build, and App Privacy answers
+   matching the identification behaviour above.
 
 ## Privacy summary
 
 No ads, no in-app purchases, no tracking, no location. Camera and photo
-library are used only to scan. Scan photos stay on device unless the
-user enables Scanner AI with their own key.
+library are used only to scan. Scan photos are stored on device and a
+copy is sent for identification only — to Grand Vault AI by default
+(not stored server-side), or to the user's own Scanner AI endpoint if
+they saved a key. Offline, identification is an on-device body-style
+estimate and nothing is sent.
+
+## Status (2026-12-15)
+- Private repo: github.com/lolfallahlol-arch/grand-vault (39 files, main)
+- Codemagic app grand-vault (id 6b2137143a4eedc80bb01cf4), manual-only workflows.
+  Simulator compile-check build #1 SUCCEEDED (1m21s). Signed ios-testflight
+  build uploaded 1.0 (1); Codemagic post-processing flagged missing Beta App
+  test info (external testing only) — internal distribution succeeded.
+- App Store Connect: "Grand Vault: Street Scanner" (plain "Grand Vault" taken),
+  Apple ID 6847608400, SKU grandvault, internal group "Internal Manual".
+  Build 1.0 (1) Testing for internal testers, expires in 90 days.
+- Signing: profile "Grand Vault App Store" (Codemagic ref grandvault_app_store),
+  cert cube_sprinkle_distribution (expires 2027-12-14), env group app_store
+  with APPLE_ID=6847608400, ASC integration "codemagic".
+- External beta still needs Beta App test information (feedback email +
+  review contact incl. phone) — not filled in.
+
+## Status (2026-12-16) — scanning fix, not yet built
+
+Playtest of build 1.0 (1) found two bugs: a different car was refused
+as "already scanned", and the identified car was wrong. Root cause:
+the on-device engine returned the first catalog entry in the detected
+body category, and the duplicate check keyed on make+model+year+
+colour. Fixes in code (awaiting coordinator push + manual Codemagic
+run; no build minutes spent by this change):
+
+- Default identification is now the Grand Vault AI backend above
+  (Workers AI vision), with the user's own key as override and an
+  honest offline body-style estimate as fallback.
+- Correction picker searches all makes/models in NHTSA vPIC.
+- Duplicate check is photo-similarity only (perceptual hash, 90s).
+- `codemagic.yaml` no longer sets `submit_to_testflight: true` — that
+  submits for external beta review, which needs Beta App test info.
+  Internal distribution only: `beta_groups: [Internal Manual]` assigns
+  the internal group directly; if a build ever lands unassigned, add
+  it to the group manually in App Store Connect. (The identical
+  `submit_to_testflight: true` + internal group setup uploaded fine
+  for One Country Left 1.0 (2) and Grand Vault 1.0 (1), but flagged
+  missing Beta App test info in post-processing.)

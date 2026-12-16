@@ -1,0 +1,15 @@
+# Grand Vault API — Cloudflare Worker + Workers AI (free vision model).
+# Deploy steps are in README.md. No secrets: identification runs on the
+# Workers AI binding, so there is no third-party API key anywhere.
+
+name = "grand-vault-api"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+[vars]
+# Identifies per IP per UTC day before 429 (approximate, Cache API counter).
+RATE_LIMIT_PER_DAY = "30"
+
+[ai]
+binding = "AI"

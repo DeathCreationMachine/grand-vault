@@ -46,6 +46,13 @@ struct VehicleDetailSheet: View {
                             }
                         }
 
+                        if let sourceNote = vehicle.sourceNote, !sourceNote.isEmpty {
+                            Text(sourceNote)
+                                .font(Theme.font(13))
+                                .foregroundStyle(Theme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
                         VStack(spacing: 0) {
                             statRow("Curb weight", "\(vehicle.weightKg) kg")
                             statRow("Power", "\(vehicle.powerHp) hp")

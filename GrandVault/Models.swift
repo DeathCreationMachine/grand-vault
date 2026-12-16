@@ -48,13 +48,27 @@ struct ScannedVehicle: Identifiable, Codable, Hashable {
     var bundledPhotoName: String?
     var isDemo: Bool = false
     var confidence: Double = 0
+    /// 8x8 average perceptual hash of the scan photo (16 hex chars).
+    /// Optional so garage JSON saved by older builds still decodes.
+    /// Used only for the 90-second same-photo fair-play check.
+    var photoHash: String?
+    /// How this vehicle was identified (backend AI, own key, offline
+    /// estimate, corrected by the user). Optional for old garage JSON.
+    var sourceNote: String?
 
-    var title: String { "\(year) \(make) \(model)" }
+    var title: String {
+        // Offline body-style estimates have no make and no known year;
+        // the model field already reads e.g. "Sedan (estimate)".
+        if make.isEmpty { return model }
+        if model.isEmpty { return "\(year) \(make)" }
+        return "\(year) \(make) \(model)"
+    }
     var totalValueUSD: Int { valueUSD + viceBonusUSD }
     var isVice: Bool { viceID != nil }
 }
 
-/// Result of an identification attempt (on-device or AI).
+/// Result of an identification attempt (Grand Vault AI backend, the
+/// user's own Scanner AI key, or the offline on-device estimate).
 struct IdentificationResult {
     var year: Int
     var make: String

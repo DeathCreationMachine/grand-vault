@@ -75,8 +75,8 @@ struct ProfileSheet: View {
                                         .font(Theme.font(16, .medium))
                                         .foregroundStyle(Theme.textPrimary)
                                     Text(KeychainStore.hasKey
-                                         ? "Your API key is saved. AI identification is on"
-                                         : "Add your own API key for AI identification")
+                                         ? "Your API key is saved. Your endpoint is used instead of Grand Vault AI"
+                                         : "Optional: use your own API key instead of Grand Vault AI")
                                         .font(Theme.font(13))
                                         .foregroundStyle(Theme.textSecondary)
                                 }
@@ -136,7 +136,7 @@ struct ScannerAISettingsSheet: View {
                 SheetHeader(title: "Scanner AI") { dismiss() }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("Add your own OpenAI-compatible API key and the scanner will send each scan photo to that vision model to identify the vehicle. Without a key, identification runs on-device and stays offline.")
+                        Text("By default, each scan photo is sent to Grand Vault AI to identify the vehicle; it is used for identification only and is not stored. If you add your own OpenAI-compatible API key, the photo goes to your endpoint instead. With no connection, the scanner falls back to an offline body-style estimate.")
                             .font(Theme.font(14))
                             .foregroundStyle(Theme.textSecondary)
 
@@ -190,7 +190,7 @@ struct ScannerAISettingsSheet: View {
                                 apiKey = ""
                                 hasSavedKey = true
                             }
-                            savedMessage = "Saved. AI identification is \(hasSavedKey ? "on" : "off — add a key to enable it")."
+                            savedMessage = hasSavedKey ? "Saved. Your endpoint will be used for identification." : "Saved. Grand Vault AI will be used — add a key to use your own endpoint instead."
                             Haptics.success()
                         }
 
@@ -198,7 +198,7 @@ struct ScannerAISettingsSheet: View {
                             Button("Remove saved key", role: .destructive) {
                                 KeychainStore.deleteKey()
                                 hasSavedKey = false
-                                savedMessage = "Key removed. Identification is back to on-device."
+                                savedMessage = "Key removed. Identification is back to Grand Vault AI."
                             }
                             .font(Theme.font(15))
                             .foregroundStyle(Theme.danger)

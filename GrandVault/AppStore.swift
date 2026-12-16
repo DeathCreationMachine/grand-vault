@@ -85,14 +85,21 @@ final class AppStore: ObservableObject {
         Set(displayedGarage.compactMap { $0.viceID })
     }
 
-    /// Fair play: same model + year + colour once per 90 seconds.
+    /// Fair play: the same vehicle can be added once per 90 seconds.
+    /// The check is image-based only — it blocks when a scan added in
+    /// the last 90 seconds has a near-identical photo (perceptual hash
+    /// Hamming distance <= 6). Make, model, year and colour never
+    /// block, so two different cars of the same type scan back to
+    /// back. Scans without a hash (older builds, demo) never block.
     func duplicateCooldown(for candidate: ScannedVehicle) -> TimeInterval? {
-        guard let recent = garage.first(where: {
-            $0.make == candidate.make && $0.model == candidate.model
-                && $0.year == candidate.year
-                && $0.colorName.lowercased() == candidate.colorName.lowercased()
-        }) else { return nil }
-        let elapsed = Date().timeIntervalSince(recent.scannedAt)
+        guard let hash = candidate.photoHash else { return nil }
+        let now = Date()
+        let recent = garage
+            .filter { now.timeIntervalSince($0.scannedAt) < 90 }
+            .filter { PhotoHash.isSamePhoto($0.photoHash, hash) }
+            .max { $0.scannedAt < $1.scannedAt }
+        guard let recent else { return nil }
+        let elapsed = now.timeIntervalSince(recent.scannedAt)
         return elapsed < 90 ? 90 - elapsed : nil
     }
 
@@ -114,7 +121,8 @@ final class AppStore: ObservableObject {
         }
     }
 
-    // MARK: - Scan photos (private, on device only)
+    // MARK: - Scan photos (stored privately on device; a copy is sent
+    // for identification only — see Identification.swift)
 
     static var photoDirectory: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

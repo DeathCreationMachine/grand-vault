@@ -169,8 +169,10 @@ struct LegalSheet: View {
     • If you add a Scanner AI key, it is stored in the iOS Keychain on your device only. It is never written into the app, a backup file we control, or any server of ours.
 
     What is sent, and when
-    • On-device identification sends nothing anywhere. It runs entirely on your iPhone.
-    • If you choose to add your own Scanner AI key in Profile → Scanner AI, the photo you scan is sent to the endpoint you configured so that service can identify the vehicle. That service's own privacy policy applies to that request. Remove the key at any time to stop this.
+    • By default, the photo you scan is sent to Grand Vault AI (grand-vault-api.abdulrahman-apps.workers.dev), our identification service running a Workers AI vision model, so it can identify the vehicle. The photo is sent for identification only, is processed to produce the result, and is not stored on the server. No alias, account, or location is sent with it.
+    • If you add your own Scanner AI key in Profile → Scanner AI, the photo is sent to the endpoint you configured instead of Grand Vault AI. That service's own privacy policy applies to that request. Remove the key at any time to go back to Grand Vault AI.
+    • With no connection, identification falls back to an offline body-style estimate that runs entirely on your iPhone and sends nothing anywhere.
+    • The "Not this vehicle?" correction picker downloads make and model names from the free US NHTSA car database (vpic.nhtsa.dot.gov). No photo or personal data is sent there.
     • Sign in with Apple is handled by Apple. Grand Vault receives only an anonymous user identifier, not your name or email, unless you choose to share them with Apple.
 
     What we do not do
@@ -193,7 +195,7 @@ struct LegalSheet: View {
 
     Fair play
     • Scan only real vehicles in public places. Photos of screens, prints, toys, scale models, drawings or video games do not count.
-    • The same vehicle type, year and colour can be added once per 90 seconds.
+    • The same vehicle can be added once per 90 seconds.
     • Do not scan vehicles in a way that endangers you or others, trespasses, or breaks local law. Never use the scanner while driving.
     • Do not attempt to manipulate garage values or the leaderboard.
 
@@ -203,8 +205,8 @@ struct LegalSheet: View {
     Referrals
     Referral credit is added to both garages when a referred driver scans their first vehicle, where that feature is available. Credit has no cash value.
 
-    Scanner AI
-    If you add your own API key, you are responsible for that account, its costs and its terms. Grand Vault sends scan photos only to the endpoint you configure.
+    Identification
+    Scan photos are sent to Grand Vault AI for identification by default, as described in the privacy policy. If you add your own API key in Profile → Scanner AI, photos go to your endpoint instead and you are responsible for that account, its costs and its terms. Make and model names in the correction picker come from the free US NHTSA car database; it covers US-market vehicles broadly, not literally every car, and identification itself is done by a vision model, so results can be wrong.
 
     Availability
     Features such as the leaderboard and referrals may change or be unavailable. The app is provided as-is without warranties of any kind.

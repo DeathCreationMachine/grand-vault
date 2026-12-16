@@ -80,9 +80,14 @@ struct ScanView: View {
         .sheet(isPresented: $showCorrection) {
             if case .result(let id) = phase,
                let vehicle = store.garage.first(where: { $0.id == id }) {
-                CorrectionSheet(vehicle: vehicle) { entry in
-                    applyCorrection(entry, to: vehicle)
-                }
+                CorrectionSheet(vehicle: vehicle,
+                                onPickCatalog: { entry in
+                                    applyCorrection(entry, to: vehicle)
+                                },
+                                onPickDatabase: { make, model, year in
+                                    applyDatabaseCorrection(make: make, model: model,
+                                                            year: year, to: vehicle)
+                                })
                 .environmentObject(store)
                 .presentationDragIndicator(.hidden)
             }
@@ -100,7 +105,7 @@ struct ScanView: View {
                              dismissButton: .default(Text("OK")))
             case .cooldown(let seconds):
                 return Alert(title: Text("Already scanned"),
-                             message: Text("Fair play: the same vehicle type, year and colour can be added once per 90 seconds. Try again in \(seconds)s, or scan a different vehicle."),
+                             message: Text("Fair play: the same vehicle can be added once per 90 seconds, and that photo looks like the scan you just added. Try again in \(seconds)s, or scan a different vehicle."),
                              dismissButton: .default(Text("OK")))
             case .failed(let message):
                 return Alert(title: Text("Scan failed"),
@@ -316,6 +321,12 @@ struct ScanView: View {
                     .foregroundStyle(Theme.textPrimary)
                 if vehicle.viceBonusUSD > 0 {
                     ViceBonusText(bonusUSD: vehicle.viceBonusUSD)
+                }
+                if let sourceNote = vehicle.sourceNote, !sourceNote.isEmpty {
+                    Text(sourceNote)
+                        .font(Theme.font(12))
+                        .foregroundStyle(Theme.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Not this vehicle?") { showCorrection = true }
                     .font(Theme.font(13))
@@ -538,27 +549,38 @@ struct ScanView: View {
 
     private func finish(result: IdentificationResult, image: UIImage,
                         isDemo: Bool, bundledName: String?) {
+        // Bundled-catalog match supplies specs and the Vice bonus when
+        // the identified vehicle is a Vice equivalent; otherwise the
+        // specs are typical for the body category.
         let matched = VehicleCatalog.match(make: result.make, model: result.model)
         let vice = matched.flatMap { VehicleCatalog.vice(for: $0) }
         let bonus = vice != nil ? result.valueUSD / 4 : 0
+        let typical = VehicleCatalog.typicalSpecs(category: result.category)
         var vehicle = ScannedVehicle(
             year: result.year, make: result.make, model: result.model, trim: result.trim,
             category: result.category, colorName: result.colorName,
             valueUSD: result.valueUSD, viceBonusUSD: bonus,
             viceID: vice?.id, viceName: vice?.fictionalName,
-            weightKg: matched?.weightKg ?? 1500, powerHp: matched?.powerHp ?? 200,
-            torqueNm: matched?.torqueNm ?? 300, zeroTo100: matched?.zeroTo100 ?? 7.5,
-            topSpeedKmh: matched?.topSpeedKmh ?? 200, seats: matched?.seats ?? 5,
-            bundledPhotoName: bundledName, isDemo: isDemo, confidence: result.confidence)
-        if bundledName == nil {
-            vehicle.photoFileName = store.savePhoto(image)
-        }
+            weightKg: matched?.weightKg ?? typical.weightKg,
+            powerHp: matched?.powerHp ?? typical.powerHp,
+            torqueNm: matched?.torqueNm ?? typical.torqueNm,
+            zeroTo100: matched?.zeroTo100 ?? typical.zeroTo100,
+            topSpeedKmh: matched?.topSpeedKmh ?? typical.topSpeedKmh,
+            seats: matched?.seats ?? typical.seats,
+            bundledPhotoName: bundledName, isDemo: isDemo, confidence: result.confidence,
+            // Demo scans carry no hash, so they can never be blocked
+            // by (or trigger) the same-photo fair-play check.
+            photoHash: isDemo ? nil : PhotoHash.averageHash(of: image),
+            sourceNote: result.sourceNote)
         if let cooldown = store.duplicateCooldown(for: vehicle) {
             phase = .idle
             frozenImage = nil
             Haptics.warning()
             alert = .cooldown(Int(cooldown.rounded(.up)))
             return
+        }
+        if bundledName == nil {
+            vehicle.photoFileName = store.savePhoto(image)
         }
         store.add(vehicle)
         Haptics.success()
@@ -585,6 +607,46 @@ struct ScanView: View {
         if updated.year < entry.yearFrom || updated.year > entry.yearTo {
             updated.year = entry.midYear
         }
+        updated.trim = ""
+        updated.sourceNote = "Corrected by you."
+        store.replace(updated)
+        showCorrection = false
+    }
+
+    /// Correction picked from the free NHTSA car database. Photo,
+    /// colour and scan date stay; a bundled-catalog match (including
+    /// a Vice equivalent) supplies category, specs and value when one
+    /// exists, otherwise the scanned category is kept and the value
+    /// comes from the category formula.
+    private func applyDatabaseCorrection(make: String, model: String, year: Int,
+                                         to vehicle: ScannedVehicle) {
+        if let entry = VehicleCatalog.match(make: make, model: model) {
+            applyCorrection(entry, to: vehicle)
+            if var updated = store.garage.first(where: { $0.id == vehicle.id }) {
+                updated.year = year
+                updated.make = make
+                updated.model = model
+                store.replace(updated)
+            }
+            return
+        }
+        var updated = vehicle
+        updated.make = make
+        updated.model = model
+        updated.year = year
+        updated.trim = ""
+        updated.valueUSD = VehicleValuation.estimate(category: updated.category, year: year)
+        let typical = VehicleCatalog.typicalSpecs(category: updated.category)
+        updated.weightKg = typical.weightKg
+        updated.powerHp = typical.powerHp
+        updated.torqueNm = typical.torqueNm
+        updated.zeroTo100 = typical.zeroTo100
+        updated.topSpeedKmh = typical.topSpeedKmh
+        updated.seats = typical.seats
+        updated.viceID = nil
+        updated.viceName = nil
+        updated.viceBonusUSD = 0
+        updated.sourceNote = "Corrected by you."
         store.replace(updated)
         showCorrection = false
     }
@@ -618,11 +680,72 @@ struct ScanView: View {
 
 // MARK: - Correction picker
 
+/// "Not this vehicle?" — quick picks from the bundled catalog first,
+/// then every make/model in the free NHTSA vPIC database: search a
+/// make, tap it, pick the model and year. Your photo, colour and
+/// scan date stay the same either way.
 struct CorrectionSheet: View {
     let vehicle: ScannedVehicle
-    var onPick: (VehicleCatalogEntry) -> Void
+    var onPickCatalog: (VehicleCatalogEntry) -> Void
+    var onPickDatabase: (String, String, Int) -> Void
     @Environment(\.dismiss) var dismiss
     @State private var query = ""
+    @State private var makes: [String] = []
+    @State private var makesLoaded = false
+    @State private var makesFailed = false
+    @State private var selectedMake: String?
+    @State private var models: [String] = []
+    @State private var modelsLoading = false
+    @State private var modelsFailed = false
+    @State private var correctionYear: Int
+
+    init(vehicle: ScannedVehicle,
+         onPickCatalog: @escaping (VehicleCatalogEntry) -> Void,
+         onPickDatabase: @escaping (String, String, Int) -> Void) {
+        self.vehicle = vehicle
+        self.onPickCatalog = onPickCatalog
+        self.onPickDatabase = onPickDatabase
+        _correctionYear = State(initialValue: vehicle.year)
+    }
+
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespaces).lowercased()
+    }
+
+    /// Quick picks: catalog matches for the search, or same-category
+    /// candidates before the user types anything.
+    private var quickPicks: [VehicleCatalogEntry] {
+        if trimmedQuery.isEmpty {
+            return Array(VehicleCatalog.all
+                .filter { $0.category == vehicle.category }.prefix(12))
+        }
+        return Array(VehicleCatalog.search(query).prefix(40))
+    }
+
+    /// Makes matching the search. With no search, the bundled makes
+    /// are shown; typing searches the full vPIC list (12k+ makes,
+    /// capped for display). Bundled makes are merged in so the list
+    /// still works offline.
+    private var visibleMakes: [String] {
+        let bundled = VehicleCatalog.bundledMakes
+        if trimmedQuery.isEmpty { return bundled }
+        var seen = Set<String>()
+        var result: [String] = []
+        for make in bundled + makes {
+            let display = MakeNormalizer.displayName(make)
+            guard display.lowercased().contains(trimmedQuery),
+                  seen.insert(display.lowercased()).inserted else { continue }
+            result.append(make)
+            if result.count >= 60 { break }
+        }
+        return result
+    }
+
+    private var visibleModels: [String] {
+        if trimmedQuery.isEmpty { return Array(models.prefix(400)) }
+        return Array(models
+            .filter { $0.lowercased().contains(trimmedQuery) }.prefix(400))
+    }
 
     var body: some View {
         ZStack {
@@ -638,7 +761,8 @@ struct CorrectionSheet: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 17, weight: .regular))
                         .foregroundStyle(Theme.textMuted)
-                    TextField("Search make or model", text: $query)
+                    TextField(selectedMake == nil ? "Search make or model" : "Search model",
+                              text: $query)
                         .foregroundStyle(Theme.textPrimary)
                         .autocorrectionDisabled()
                 }
@@ -651,37 +775,224 @@ struct CorrectionSheet: View {
 
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(VehicleCatalog.search(query).prefix(80)) { entry in
-                            Button { onPick(entry) } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(entry.displayName)
-                                            .font(Theme.font(15, .medium))
-                                            .foregroundStyle(Theme.textPrimary)
-                                        Text("\(entry.category) · \(entry.yearFrom)–\(entry.yearTo)")
-                                            .font(Theme.mono(12))
-                                            .foregroundStyle(Theme.textMuted)
-                                    }
-                                    Spacer()
-                                    if entry.viceID != nil {
-                                        Text("Vice")
-                                            .font(Theme.font(13))
-                                            .foregroundStyle(Theme.accent)
-                                    }
-                                    Text(Theme.money(entry.valueUSD))
-                                        .font(Theme.mono(14))
-                                        .foregroundStyle(Theme.textPrimary)
-                                }
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 12)
-                            }
-                            .buttonStyle(PressButtonStyle())
-                            Divider().background(Theme.hairline).padding(.leading, 20)
+                        if let selectedMake {
+                            modelList(make: selectedMake)
+                        } else {
+                            makeList
                         }
                     }
                 }
             }
         }
+        .task {
+            guard !makesLoaded else { return }
+            do {
+                makes = try await CarDatabaseAPI.fetchMakes()
+            } catch {
+                makesFailed = true
+            }
+            makesLoaded = true
+        }
+        .task(id: selectedMake) {
+            guard let make = selectedMake else { return }
+            modelsLoading = true
+            modelsFailed = false
+            models = []
+            do {
+                models = try await CarDatabaseAPI.fetchModels(make: make)
+            } catch {
+                modelsFailed = true
+            }
+            modelsLoading = false
+        }
+    }
+
+    // MARK: Makes + quick picks
+
+    @ViewBuilder
+    private var makeList: some View {
+        if !quickPicks.isEmpty {
+            sectionLabel("Quick picks")
+            ForEach(quickPicks) { entry in
+                Button { onPickCatalog(entry) } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.displayName)
+                                .font(Theme.font(15, .medium))
+                                .foregroundStyle(Theme.textPrimary)
+                            Text("\(entry.category) · \(entry.yearFrom)–\(entry.yearTo)")
+                                .font(Theme.mono(12))
+                                .foregroundStyle(Theme.textMuted)
+                        }
+                        Spacer()
+                        if entry.viceID != nil {
+                            Text("Vice")
+                                .font(Theme.font(13))
+                                .foregroundStyle(Theme.accent)
+                        }
+                        Text(Theme.money(entry.valueUSD))
+                            .font(Theme.mono(14))
+                            .foregroundStyle(Theme.textPrimary)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                }
+                .buttonStyle(PressButtonStyle())
+                Divider().background(Theme.hairline).padding(.leading, 20)
+            }
+        }
+
+        sectionLabel("All makes")
+        Text(makesNote)
+            .font(Theme.font(13))
+            .foregroundStyle(Theme.textMuted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+        ForEach(visibleMakes, id: \.self) { make in
+            Button {
+                query = ""
+                selectedMake = make
+            } label: {
+                HStack {
+                    Text(MakeNormalizer.displayName(make))
+                        .font(Theme.font(15, .medium))
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(Theme.textMuted)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+            }
+            .buttonStyle(PressButtonStyle())
+            Divider().background(Theme.hairline).padding(.leading, 20)
+        }
+        if visibleMakes.isEmpty && trimmedQuery.isEmpty == false {
+            Text("No makes match that search.")
+                .font(Theme.font(14))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+        }
+    }
+
+    private var makesNote: String {
+        if makesFailed {
+            return "Could not load the full car database. Showing bundled makes — check your connection and reopen to search every make."
+        }
+        if !makesLoaded {
+            return "Loading the free NHTSA car database…"
+        }
+        return "Search to browse every make in the free NHTSA car database, then pick the model."
+    }
+
+    // MARK: Models for one make
+
+    @ViewBuilder
+    private func modelList(make: String) -> some View {
+        Button {
+            selectedMake = nil
+            query = ""
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 13, weight: .regular))
+                Text("All makes")
+                    .font(Theme.font(14))
+            }
+            .foregroundStyle(Theme.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+        }
+        .buttonStyle(PressButtonStyle())
+
+        HStack {
+            Text(MakeNormalizer.displayName(make))
+                .font(Theme.font(17, .medium))
+                .foregroundStyle(Theme.textPrimary)
+            Spacer()
+            Text("Year")
+                .font(Theme.font(13))
+                .foregroundStyle(Theme.textSecondary)
+            Stepper(value: $correctionYear,
+                    in: 1950...(VehicleValuation.currentYear + 1)) {
+                Text("\(correctionYear)")
+                    .font(Theme.mono(15))
+                    .foregroundStyle(Theme.textPrimary)
+            }
+            .fixedSize()
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+        Divider().background(Theme.hairline).padding(.leading, 20)
+
+        if modelsLoading {
+            Text("Loading models…")
+                .font(Theme.font(14))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+        } else if modelsFailed {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Could not load models for this make. Check your connection and try again.")
+                    .font(Theme.font(14))
+                    .foregroundStyle(Theme.textSecondary)
+                Button("Try again") {
+                    let retry = selectedMake
+                    selectedMake = nil
+                    DispatchQueue.main.async { selectedMake = retry }
+                }
+                .font(Theme.font(14, .medium))
+                .foregroundStyle(Theme.textPrimary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+        } else if models.isEmpty {
+            Text("No models are listed for this make in the database. Go back and try another make, or use a quick pick.")
+                .font(Theme.font(14))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+        } else if visibleModels.isEmpty {
+            Text("No models match that search.")
+                .font(Theme.font(14))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+        } else {
+            ForEach(visibleModels, id: \.self) { model in
+                Button {
+                    onPickDatabase(MakeNormalizer.normalized(make), model, correctionYear)
+                } label: {
+                    HStack {
+                        Text(model)
+                            .font(Theme.font(15, .medium))
+                            .foregroundStyle(Theme.textPrimary)
+                        Spacer()
+                        Text("\(correctionYear)")
+                            .font(Theme.mono(13))
+                            .foregroundStyle(Theme.textMuted)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                }
+                .buttonStyle(PressButtonStyle())
+                Divider().background(Theme.hairline).padding(.leading, 20)
+            }
+        }
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.font(13, .medium))
+            .foregroundStyle(Theme.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 8)
     }
 }
 
@@ -694,7 +1005,7 @@ struct HelpSheet: View {
         ("Scan a real vehicle",
          "Point the camera at a real vehicle in public, frame the whole vehicle, then press and hold the scan button for 1 second to lock."),
         ("We estimate the value",
-         "The scanner identifies the make, model, year and trim, estimates the vehicle's value, and adds that value to your garage."),
+         "The scan photo is sent to Grand Vault AI, which identifies the make, model, year and trim and estimates the value. That value is added to your garage. If the identification is wrong, tap Not this vehicle? and pick the right one."),
         ("Vice vehicles earn a bonus",
          "Some vehicles match a Vice vehicle. Those earn a +25% bonus on top of their value and are added to your Vice collection in the garage."),
         ("Climb the leaderboard",
@@ -730,7 +1041,7 @@ struct HelpSheet: View {
                         Text("Fair play")
                             .font(Theme.font(16, .medium))
                             .foregroundStyle(Theme.textPrimary)
-                        Text("The same vehicle type, year and colour can be added once per 90 seconds. Screens, prints, toys and scale models do not count — only real vehicles in public. Never scan while driving.")
+                        Text("The same vehicle can be added once per 90 seconds. Screens, prints, toys and scale models do not count — only real vehicles in public. Never scan while driving.")
                             .font(Theme.font(14))
                             .foregroundStyle(Theme.textSecondary)
                     }
