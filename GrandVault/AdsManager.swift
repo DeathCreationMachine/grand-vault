@@ -37,6 +37,10 @@ final class AdsManager: NSObject, ObservableObject {
         guard !isStarted, AppConfig.adsConfigured, !adsRemoved else { return }
         isStarted = true
         Task {
+            // Let first frame + camera settle before ATT/SDK init
+            // compete for the main thread at launch.
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard !adsRemoved else { return }
             _ = await ATTrackingManager.requestTrackingAuthorization()
             initializeSDK()
         }
@@ -64,9 +68,16 @@ final class AdsManager: NSObject, ObservableObject {
                 elapsed += 3
                 if !self.isInitialized && elapsed >= 12 { self.isInitialized = true }
                 #if canImport(Appodeal)
-                self.bannerReady = self.adsEnabled && self.isInitialized
+                let ready = self.adsEnabled && self.isInitialized
                     && Appodeal.isReadyForShow(with: .bannerBottom)
+                if ready != self.bannerReady { self.bannerReady = ready }
                 #endif
+                // Stop once usable (or after 60s): a forever timer
+                // publishing changes re-renders observers endlessly.
+                if (self.isInitialized && self.bannerReady) || elapsed >= 60 {
+                    self.readinessTimer?.invalidate()
+                    self.readinessTimer = nil
+                }
             }
         }
     }
@@ -81,7 +92,7 @@ final class AdsManager: NSObject, ObservableObject {
     // MARK: Banner (Garage / Leaderboard bottom; slot reserves 50pt)
 
     func showBannerIfNeeded() {
-        guard adsEnabled, isInitialized, !bannerVisible,
+        guard adsEnabled, isInitialized, bannerReady, !bannerVisible,
               let root = rootViewController else { return }
         #if canImport(Appodeal)
         Appodeal.showAd(.bannerBottom, rootViewController: root)
@@ -138,7 +149,7 @@ struct AdBannerSlot: View {
     var body: some View {
         if ads.adsEnabled {
             Color.clear
-                .frame(height: 50)
+                .frame(height: 50 + Theme.tabClearance)
                 .frame(maxWidth: .infinity)
                 .background(Theme.barBg)
                 .onAppear { ads.showBannerIfNeeded() }

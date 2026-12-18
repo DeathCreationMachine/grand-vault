@@ -15,6 +15,7 @@ struct ScanView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var ads: AdsManager
     @Binding var selectedTab: AppTab
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var camera = CameraController()
 
     enum Phase: Equatable {
@@ -64,7 +65,10 @@ struct ScanView: View {
             let safeTop = geo.safeAreaInsets.top
             let safeBottom = geo.safeAreaInsets.bottom
             let fullHeight = geo.size.height + safeTop + safeBottom
-            let photoHeight = fullHeight * 0.70
+            // Compact control bar: 88 ring + label + tab clearance.
+            // Camera takes everything else (no dead navy panel).
+            let bottomHeight: CGFloat = 88 + 7 + 20 + 14 + Theme.tabClearance
+            let photoHeight = max(fullHeight - bottomHeight, fullHeight * 0.55)
             ZStack(alignment: .top) {
                 Theme.barBg.ignoresSafeArea()
                 VStack(spacing: 0) {
@@ -74,15 +78,27 @@ struct ScanView: View {
                 }
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    bottomBar(height: fullHeight - photoHeight,
+                    bottomBar(height: bottomHeight,
                               safeBottom: safeBottom)
                 }
             }
             .frame(width: geo.size.width, height: fullHeight)
             .offset(y: -safeTop)
         }
-        .onAppear { camera.requestAccessAndStart() }
+        .onAppear { if selectedTab == .scanner { camera.requestAccessAndStart() } }
         .onDisappear { camera.stop() }
+        // TabView keeps this view alive on other tabs; without this
+        // the capture session (and its GPU/ISP load) runs forever
+        // behind Garage/Leaderboard/Settings — a main lag source.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                if selectedTab == .scanner { camera.requestAccessAndStart() }
+            } else { camera.stop() }
+        }
+        .onChange(of: selectedTab) { _, tab in
+            if tab == .scanner { camera.requestAccessAndStart() }
+            else { camera.stop() }
+        }
         .sheet(item: $sheet) { which in
             Group {
                 switch which {
@@ -573,7 +589,7 @@ struct ScanView: View {
                 .buttonStyle(PressButtonStyle())
             }
             .padding(.horizontal, 28)
-            .padding(.bottom, 10)
+            .padding(.bottom, Theme.tabClearance)
         }
         .frame(height: height)
         .background(Theme.barBg)
@@ -631,8 +647,9 @@ struct ScanView: View {
                         .frame(width: 34, height: 34)
                 }
             }
-            .shadow(color: Theme.mint.opacity(0.55), radius: 14)
-            .shadow(color: Theme.pink.opacity(0.30), radius: 30)
+            // One modest shadow: stacked large-radius shadows over
+            // a live camera preview force offscreen passes per frame.
+            .shadow(color: Theme.mint.opacity(0.35), radius: 10)
             .scaleEffect(isHolding ? 0.96 : 1)
             .animation(Theme.easeOut(0.15), value: isHolding)
             .gesture(

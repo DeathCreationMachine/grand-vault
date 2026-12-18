@@ -53,6 +53,9 @@ enum Theme {
 
     // MARK: Spacing / radius
     static let pagePadding: CGFloat = 20
+    /// Clearance for the floating tab bar, which overlays content:
+    /// scroll bottoms and bottom controls must clear it fully.
+    static let tabClearance: CGFloat = 104
     static let cardPadding: CGFloat = 16
     static let controlRadius: CGFloat = 14
     static let cardRadius: CGFloat = 18

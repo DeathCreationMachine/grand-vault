@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import ImageIO
 
 @MainActor
 final class AppStore: ObservableObject {
@@ -261,22 +262,51 @@ final class AppStore: ObservableObject {
 
     func savePhoto(_ image: UIImage) -> String? {
         let name = UUID().uuidString + ".jpg"
-        guard let data = image.jpegData(compressionQuality: 0.8) else { return nil }
+        // Downscale before JPEG encode: encoding a full-res capture
+        // on the main thread froze the result card animation.
+        let maxSide: CGFloat = 1600
+        let scale = min(1, maxSide / max(image.size.width, image.size.height))
+        let sized = scale < 1
+            ? UIGraphicsImageRenderer(size: CGSize(width: image.size.width * scale,
+                                                   height: image.size.height * scale))
+                .image { _ in image.draw(in: CGRect(origin: .zero,
+                    size: CGSize(width: image.size.width * scale,
+                                 height: image.size.height * scale))) }
+            : image
+        guard let data = sized.jpegData(compressionQuality: 0.8) else { return nil }
         do {
             try data.write(to: Self.photoURL(name), options: .atomic)
             return name
         } catch { return nil }
     }
 
+    /// Thumbnail cache: grid cells used to decode the full-res
+    /// scan JPEG on every body evaluation, on the main thread.
+    private var thumbnailCache: [String: UIImage] = [:]
+
     func photo(for vehicle: ScannedVehicle) -> UIImage? {
-        if let name = vehicle.photoFileName,
-           let image = UIImage(contentsOfFile: Self.photoURL(name).path) {
-            return image
+        let key = vehicle.photoFileName ?? vehicle.bundledPhotoName ?? ""
+        if !key.isEmpty, let cached = thumbnailCache[key] { return cached }
+        var image: UIImage?
+        if let name = vehicle.photoFileName {
+            image = Self.downsampled(Self.photoURL(name), maxPixel: 600)
+        } else if let bundled = vehicle.bundledPhotoName {
+            image = UIImage(named: bundled)
         }
-        if let bundled = vehicle.bundledPhotoName {
-            return UIImage(named: bundled)
-        }
-        return nil
+        if let image, !key.isEmpty { thumbnailCache[key] = image }
+        return image
+    }
+
+    private static func downsampled(_ url: URL, maxPixel: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: cg)
     }
 
     // MARK: - Account sync snapshot / merge / wipe

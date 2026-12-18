@@ -68,7 +68,7 @@ struct LeaderboardSheet: View {
                         }
                     }
                     .padding(.horizontal, Theme.pagePadding)
-                    .padding(.bottom, 32)
+                    .padding(.bottom, Theme.tabClearance + 16)
                 }
                 if embedded {
                     AdBannerSlot()

@@ -34,7 +34,9 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
             guard let self else { return }
             if self.session.inputs.isEmpty {
                 self.session.beginConfiguration()
-                self.session.sessionPreset = .photo
+                // .high framing preview is far cheaper than .photo
+                // full-res ISP/GPU load; still capture keeps max dims.
+                self.session.sessionPreset = .high
                 if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
                    let input = try? AVCaptureDeviceInput(device: device),
                    self.session.canAddInput(input) {
@@ -53,10 +55,10 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
     }
 
     func stop() {
+        if isRunning { isRunning = false }
         queue.async { [weak self] in
             guard let self, self.session.isRunning else { return }
             self.session.stopRunning()
-            DispatchQueue.main.async { self.isRunning = false }
         }
     }
 

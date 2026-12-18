@@ -38,7 +38,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.top, 16)
-                .padding(.bottom, 32)
+                .padding(.bottom, Theme.tabClearance + 16)
             }
         }
         .sheet(isPresented: $showAISettings) {
@@ -79,9 +79,11 @@ struct SettingsView: View {
                     .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.profile?.alias ?? "Driver")
-                        .font(Theme.display(20, .heavy))
+                        .font(Theme.display(19, .heavy))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .allowsTightening(true)
                     Text(auth.user?.providerLabel
                          ?? store.profile?.provider.label ?? "Guest driver")
                         .font(Theme.font(13))

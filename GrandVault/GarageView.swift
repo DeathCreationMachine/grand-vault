@@ -140,7 +140,7 @@ struct GarageSheet: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 32)
+                    .padding(.bottom, Theme.tabClearance + 16)
                 }
             }
         }
@@ -201,7 +201,7 @@ struct GarageSheet: View {
                                     }
                                 }
                                 .padding(.horizontal, 20)
-                                .padding(.bottom, 24)
+                                .padding(.bottom, Theme.tabClearance + 16)
                             } header: {
                                 HStack {
                                     Text(category.name)
