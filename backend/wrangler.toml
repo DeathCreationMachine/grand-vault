@@ -1,6 +1,10 @@
-# Grand Vault API — Cloudflare Worker + Workers AI (free vision model).
-# Deploy steps are in README.md. No secrets: identification runs on the
-# Workers AI binding, so there is no third-party API key anywhere.
+# Grand Vault API — Cloudflare Worker + Workers AI (free vision model),
+# optional accounts (Apple / Google / email) and garage sync in D1.
+# Deploy steps are in README.md. No required secrets: identification runs
+# on the Workers AI binding, so there is no third-party API key anywhere.
+# Optional: DEVICE_SALT secret (hash salt; see README — setting/changing
+# it invalidates sessions, so set it before launch or not at all):
+#   npx wrangler secret put DEVICE_SALT
 
 name = "grand-vault-api"
 main = "src/index.js"
@@ -12,12 +16,21 @@ workers_dev = true
 RATE_LIMIT_PER_DAY = "30"
 # World First claims per IP per UTC day before 429 (same counter pattern).
 CLAIM_RATE_LIMIT_PER_DAY = "60"
+# Credential attempts (register/login/Apple/Google/delete) per IP per day.
+AUTH_RATE_LIMIT_PER_DAY = "60"
+# Garage backup uploads per IP per day.
+SYNC_RATE_LIMIT_PER_DAY = "300"
+# Google Sign-In audience: the iOS OAuth client ID for
+# com.abdulrahman.grandvault (comma-separate more IDs if a web
+# client is added later).
+GOOGLE_CLIENT_IDS = "599140635102-1hcrnv01vf7p9rn74jlpgl4ptithbrsu.apps.googleusercontent.com"
 
 [ai]
 binding = "AI"
 
-# "World First" claim registry: one row per normalized make+model, ever.
-# Schema in migrations/claims.sql.
+# "World First" claim registry (migrations/claims.sql) plus accounts,
+# sessions, device links and garage backups
+# (migrations/0002_accounts_sync.sql) in the same database.
 [[d1_databases]]
 binding = "DB"
 database_name = "grand-vault"
