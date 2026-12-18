@@ -25,6 +25,7 @@ final class AdsManager: NSObject, ObservableObject {
     }
 
     private var isStarted = false
+    private var bannerVisible = false
     private var readinessTimer: Timer?
     private let defaults = UserDefaults.standard
 
@@ -77,6 +78,25 @@ final class AdsManager: NSObject, ObservableObject {
             .first { $0.isKeyWindow }?.rootViewController
     }
 
+    // MARK: Banner (Garage / Leaderboard bottom; slot reserves 50pt)
+
+    func showBannerIfNeeded() {
+        guard adsEnabled, isInitialized, !bannerVisible,
+              let root = rootViewController else { return }
+        #if canImport(Appodeal)
+        Appodeal.showAd(.bannerBottom, rootViewController: root)
+        bannerVisible = true
+        #endif
+    }
+
+    func hideBanner() {
+        guard bannerVisible else { return }
+        #if canImport(Appodeal)
+        Appodeal.hideBanner()
+        #endif
+        bannerVisible = false
+    }
+
     // MARK: Interstitial (after result dismissal, capped)
 
     /// Call when a scan result card is dismissed. Shows at most one
@@ -109,50 +129,20 @@ extension AdsManager: AppodealInitializationDelegate {
 }
 #endif
 
-/// Banner slot for the bottom of Garage / Leaderboard. Renders
-/// nothing (zero height) until an ad is ready, and nothing at all
-/// when ads are removed or not configured yet.
+/// Banner slot for the bottom of Garage / Leaderboard. Reserves
+/// 50pt only when ads are on; Appodeal draws the banner at the
+/// bottom of the screen above the tab bar area.
 struct AdBannerSlot: View {
     @EnvironmentObject var ads: AdsManager
 
     var body: some View {
-        if ads.adsEnabled && ads.bannerReady {
-            BannerContainer()
+        if ads.adsEnabled {
+            Color.clear
                 .frame(height: 50)
                 .frame(maxWidth: .infinity)
                 .background(Theme.barBg)
+                .onAppear { ads.showBannerIfNeeded() }
+                .onDisappear { ads.hideBanner() }
         }
     }
 }
-
-#if canImport(Appodeal)
-private struct BannerContainer: UIViewRepresentable {
-    func makeUIView(context: Context) -> UIView {
-        let container = UIView()
-        container.backgroundColor = .clear
-        if let banner = Appodeal.banner() {
-            banner.removeFromSuperview()
-            if let root = UIApplication.shared.connectedScenes
-                .compactMap({ $0 as? UIWindowScene })
-                .flatMap({ $0.windows })
-                .first(where: { $0.isKeyWindow })?.rootViewController {
-                banner.rootViewController = root
-            }
-            banner.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(banner)
-            NSLayoutConstraint.activate([
-                banner.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-                banner.topAnchor.constraint(equalTo: container.topAnchor),
-                banner.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            ])
-        }
-        return container
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {}
-}
-#else
-private struct BannerContainer: View {
-    var body: some View { Color.clear }
-}
-#endif
