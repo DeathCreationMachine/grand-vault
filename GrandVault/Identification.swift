@@ -248,7 +248,7 @@ struct AIIdentificationService: IdentificationService {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? -1
-            throw IdentificationError.aiFailed("Scanner AI request failed (HTTP \(code)). Check the key, endpoint and model in Profile → Scanner AI.")
+            throw IdentificationError.aiFailed("Scanner AI request failed (HTTP \(code)). Check the key, endpoint and model in Settings → Scanner AI.")
         }
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = root["choices"] as? [[String: Any]],
@@ -319,7 +319,7 @@ struct AIIdentificationService: IdentificationService {
 }
 
 /// Identification priority:
-///  1. The user's own Scanner AI key, when saved in Profile. If that
+///  1. The user's own Scanner AI key, when saved in Settings. If that
 ///     fails, fall back to the offline estimate only — a user who
 ///     configured their own endpoint is not silently rerouted to the
 ///     Grand Vault backend.

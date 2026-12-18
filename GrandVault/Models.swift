@@ -1,8 +1,15 @@
 import Foundation
 
 enum SignInProvider: String, Codable {
-    case apple, guest
-    var label: String { self == .apple ? "Apple sign-in linked" : "Guest driver" }
+    case apple, google, email, guest
+    var label: String {
+        switch self {
+        case .apple: return "Apple sign-in linked"
+        case .google: return "Google sign-in linked"
+        case .email: return "Email account linked"
+        case .guest: return "Guest driver"
+        }
+    }
 }
 
 struct DriverProfile: Codable {

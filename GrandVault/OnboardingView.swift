@@ -75,7 +75,7 @@ struct LandingView: View {
         .sheet(isPresented: $showSignIn) {
             SignInSheet()
                 .environmentObject(store)
-                .presentationDetents([.height(440)])
+                .presentationDetents([.large])
                 .presentationDragIndicator(.hidden)
         }
         .sheet(isPresented: $showHelp) {
@@ -100,62 +100,58 @@ struct LandingView: View {
     }
 }
 
-/// Sign-in dialog: Continue with Apple / Continue as guest.
+/// Sign-in dialog: Apple / Google / email account, or guest.
+/// Guest play is full play; an account only backs up the garage.
 struct SignInSheet: View {
     @EnvironmentObject var store: AppStore
+    @EnvironmentObject var auth: AuthManager
     @Environment(\.dismiss) var dismiss
     @State private var legal: LegalDoc?
 
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
-            VStack(spacing: 16) {
-                HStack {
-                    LogoView(compact: true)
-                    Spacer()
-                    CloseButton { dismiss() }
-                }
-                Text("Sign in to open your garage")
-                    .font(Theme.display(22, .heavy))
-                    .foregroundStyle(Theme.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                SignInWithAppleButton(.continue) { request in
-                    request.requestedScopes = []
-                } onCompletion: { result in
-                    switch result {
-                    case .success(let auth):
-                        let userID = (auth.credential as? ASAuthorizationAppleIDCredential)?.user
-                        store.signIn(provider: .apple, appleUserID: userID)
-                        dismiss()
-                    case .failure:
-                        break
+            ScrollView {
+                VStack(spacing: 16) {
+                    HStack {
+                        LogoView(compact: true)
+                        Spacer()
+                        CloseButton { dismiss() }
                     }
+                    Text("Open your garage")
+                        .font(Theme.display(24, .heavy))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    AccountSection()
+
+                    SecondaryButton(title: "Continue as guest") {
+                        store.signIn(provider: .guest)
+                        dismiss()
+                    }
+                    Text("Guest garages live on this iPhone. Sign in any time in Settings to back yours up.")
+                        .font(Theme.font(13))
+                        .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.center)
+
+                    HStack(spacing: 24) {
+                        Button("Privacy policy") { legal = .privacy }
+                        Button("Terms of service") { legal = .terms }
+                    }
+                    .font(Theme.font(13, .bold))
+                    .foregroundStyle(Theme.cyan)
+                    .padding(.top, 4)
                 }
-                .signInWithAppleButtonStyle(.whiteOutline)
-                .frame(height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
-
-                SecondaryButton(title: "Continue as guest") {
-                    store.signIn(provider: .guest)
-                    dismiss()
-                }
-
-                Text("Use the same sign-in method to open your garage")
-                    .font(Theme.font(13))
-                    .foregroundStyle(Theme.textSecondary)
-                    .multilineTextAlignment(.center)
-
-                Spacer(minLength: 4)
-
-                HStack(spacing: 24) {
-                    Button("Privacy policy") { legal = .privacy }
-                    Button("Terms of service") { legal = .terms }
-                }
-                .font(Theme.font(13, .bold))
-                .foregroundStyle(Theme.cyan)
+                .padding(Theme.pagePadding)
+                .padding(.bottom, 24)
             }
-            .padding(Theme.pagePadding)
+        }
+        .onChange(of: auth.user) { _, user in
+            guard let user else { return }
+            let provider: SignInProvider = user.providers.contains("apple") ? .apple
+                : user.providers.contains("google") ? .google : .email
+            store.signIn(provider: provider)
+            dismiss()
         }
         .sheet(item: $legal) { doc in
             LegalSheet(doc: doc)
@@ -202,22 +198,22 @@ struct LegalSheet: View {
 
     What is sent, and when
     • By default, the photo you scan is sent to Grand Vault AI (grand-vault-api.abdulrahman-apps.workers.dev), our identification service running a Workers AI vision model, so it can identify the vehicle. The photo is sent for identification only, is processed to produce the result, and is not stored on the server. No alias, account, or location is sent with it.
-    • If you add your own Scanner AI key in Profile → Scanner AI, the photo is sent to the endpoint you configured instead of Grand Vault AI. That service's own privacy policy applies to that request. Remove the key at any time to go back to Grand Vault AI.
+    • If you add your own Scanner AI key in Settings → Scanner AI, the photo is sent to the endpoint you configured instead of Grand Vault AI. That service's own privacy policy applies to that request. Remove the key at any time to go back to Grand Vault AI.
     • With no connection, identification falls back to an offline body-style estimate that runs entirely on your iPhone and sends nothing anywhere.
     • World First: after a real named vehicle is identified, the app sends its make and model plus the random per-install device identifier to Grand Vault AI (the /claim endpoint) to check whether that vehicle has been claimed before. No photo, alias or location is sent with the claim. Correcting a vehicle to a different make/model sends a new claim the same way.
     • The "Not this vehicle?" correction picker downloads make and model names from the free US NHTSA car database (vpic.nhtsa.dot.gov). No photo or personal data is sent there.
-    • Sign in with Apple is handled by Apple. Grand Vault receives only an anonymous user identifier, not your name or email, unless you choose to share them with Apple.
+    • Accounts are optional. If you sign in with Apple, Google, or email, Grand Vault stores your account identifier (and email address for email/Google sign-in, or the name/email Apple shares if you choose to share them), a hashed password for email accounts (never the password itself), and a backup of your garage: alias, scanned vehicle records (make, model, values, bonuses, scan dates — not scan photos), streak and bounty credit. The backup restores your garage on a new phone. Delete the account any time in Settings → Delete account, which removes the account and backup from the server.
+    • Ads: Grand Vault shows ads through Appodeal (banner on Garage and Leaderboard, an occasional ad after scans) unless you buy Remove Ads. Ad partners may collect device identifiers and ad interaction data to show and measure ads; iOS asks for tracking permission first, and declining still lets you play. No scan photos, garage data or account details are shared with ad partners.
 
     What we do not do
-    • No advertising, no tracking, no selling of data.
-    • No location is collected. Grand Vault does not ask for your location.
-    • No account is required: you can continue as a guest.
+    • No selling of data. No location is collected; Grand Vault does not ask for your location.
+    • No account is required: you can continue as a guest and scan fully.
 
     Deleting your data
-    Delete any scan from its vehicle page, or delete the app to remove your garage, photos, alias and stored key from the device.
+    Delete any scan from its vehicle page, delete local data in Settings, or delete the app to remove your garage, photos, alias and stored key from the device. Signed-in drivers can also delete the account and its server backup in Settings.
 
     Contact
-    Questions about privacy can be sent through the support contact listed on the App Store page for Grand Vault.
+    Questions about privacy: email deathcreationmachine@gmail.com and mention Grand Vault.
     """
 
     static let termsText = """
@@ -233,21 +229,21 @@ struct LegalSheet: View {
     • Do not attempt to manipulate garage values or the leaderboard.
 
     Your garage and alias
-    Your alias is generated for you. Use the same sign-in method to open your garage. Guest garages live on the device; deleting the app deletes the garage.
+    Your alias is generated for you and can be edited in Settings. Guest garages live on the device; deleting the app deletes the garage. Signed-in garages are backed up to your account (vehicle records, not scan photos) and restore on a new phone.
 
-    Referrals
-    Referral credit is added to both garages when a referred driver scans their first vehicle, where that feature is available. Credit has no cash value.
+    Sharing
+    Sharing Grand Vault shares plain text about your garage. There is no referral credit program.
 
     Bonuses, streaks and bounties
     Garage values include bonus rows where earned: World First (+50% of base value when our service says a make/model was claimed for the first time), Vice bonus (+25%), rarity bonuses, streak bonuses for scanning on consecutive days, and Daily Bounty credit. These are game figures with no cash value; World First is decided by our service and may be unavailable when it cannot be reached, in which case no World First bonus is added.
 
     Identification
-    Scan photos are sent to Grand Vault AI for identification by default, as described in the privacy policy. If you add your own API key in Profile → Scanner AI, photos go to your endpoint instead and you are responsible for that account, its costs and its terms. Make and model names in the correction picker come from the free US NHTSA car database; it covers US-market vehicles broadly, not literally every car, and identification itself is done by a vision model, so results can be wrong.
+    Scan photos are sent to Grand Vault AI for identification by default, as described in the privacy policy. If you add your own API key in Settings → Scanner AI, photos go to your endpoint instead and you are responsible for that account, its costs and its terms. Make and model names in the correction picker come from the free US NHTSA car database; it covers US-market vehicles broadly, not literally every car, and identification itself is done by a vision model, so results can be wrong.
 
     Availability
-    Features such as the leaderboard and referrals may change or be unavailable. The app is provided as-is without warranties of any kind.
+    Features such as the leaderboard (currently a preview with sample rival drivers), accounts and ads may change or be unavailable. Remove Ads is a one-time purchase that removes banner and interstitial ads; it can be restored in Settings. The app is provided as-is without warranties of any kind.
 
     Contact
-    Questions can be sent through the support contact listed on the App Store page for Grand Vault.
+    Questions: email deathcreationmachine@gmail.com and mention Grand Vault.
     """
 }

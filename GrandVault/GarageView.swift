@@ -6,6 +6,8 @@ import SwiftUI
 struct GarageSheet: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) var dismiss
+    /// True when shown as the Garage tab (no close button, banner slot).
+    var embedded: Bool = false
     @State private var filter: Filter = .all
     @State private var selectedVehicle: ScannedVehicle?
     @State private var previewVice: ViceVehicle?
@@ -17,8 +19,25 @@ struct GarageSheet: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             VStack(spacing: 0) {
-                SheetHeader(title: "Garage",
-                            trailing: Theme.money(store.displayedTotalUSD)) { dismiss() }
+                if embedded {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Garage")
+                            .font(Theme.display(28, .heavy))
+                            .tracking(-0.5)
+                            .foregroundStyle(Theme.textPrimary)
+                        Spacer()
+                        Text(store.isShowingSample ? "Sample"
+                             : Theme.money(store.displayedTotalUSD))
+                            .font(Theme.display(19, .heavy))
+                            .foregroundStyle(Theme.mint)
+                    }
+                    .padding(.horizontal, Theme.pagePadding)
+                    .padding(.top, 16)
+                    .padding(.bottom, 12)
+                } else {
+                    SheetHeader(title: "Garage",
+                                trailing: Theme.money(store.displayedTotalUSD)) { dismiss() }
+                }
                 HStack(spacing: 12) {
                     FilterButton(title: "All", selected: filter == .all) { filter = .all }
                     FilterButton(title: "Vice Vehicles", selected: filter == .vice) { filter = .vice }
@@ -57,6 +76,9 @@ struct GarageSheet: View {
                 } else {
                     viceCatalog
                 }
+                if embedded {
+                    AdBannerSlot()
+                }
             }
         }
         .sheet(item: $selectedVehicle) { vehicle in
@@ -85,7 +107,7 @@ struct GarageSheet: View {
                         .font(Theme.font(15))
                         .foregroundStyle(Theme.textSecondary)
                         .multilineTextAlignment(.center)
-                    PrimaryButton(title: "Start scanning") { dismiss() }
+                    PrimaryButton(title: "Start scanning") { if !embedded { dismiss() } }
                         .frame(width: 224)
                     Spacer()
                 }
@@ -347,11 +369,11 @@ struct VicePreviewOverlay: View {
                                 .foregroundStyle(Theme.mint)
                         }
                         HStack {
-                            Text("Scanned").foregroundStyle(Theme.textSecondary)
+                            Text("Status").foregroundStyle(Theme.textSecondary)
                             Spacer()
-                            Text(found.scannedAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(Theme.mono(13))
-                                .foregroundStyle(Theme.textPrimary)
+                            Text("In your garage")
+                                .font(Theme.font(13, .bold))
+                                .foregroundStyle(Theme.mint)
                         }
                         .font(Theme.font(14))
                     } else {

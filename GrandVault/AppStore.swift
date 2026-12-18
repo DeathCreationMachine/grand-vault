@@ -98,7 +98,7 @@ final class AppStore: ObservableObject {
 
     var todaysScans: [ScannedVehicle] {
         let today = DayKey.today
-        return garage.filter { DayKey.string(for: $0.scannedAt) == today }
+        return garage.filter { !$0.isDemo && DayKey.string(for: $0.scannedAt) == today }
     }
 
     struct BountyState: Identifiable {
@@ -187,9 +187,12 @@ final class AppStore: ObservableObject {
 
     /// Final totals: vehicle totals (base + earned bonus rows)
     /// plus accumulated bounty credit.
+    /// Real scans only: demo scans never count toward the total,
+    /// the leaderboard, streaks or bounties.
     var garageTotalUSD: Int {
-        garage.reduce(0) { $0 + $1.totalValueUSD } + bountyCreditUSD
+        garage.filter { !$0.isDemo }.reduce(0) { $0 + $1.totalValueUSD } + bountyCreditUSD
     }
+    var realScanCount: Int { garage.filter { !$0.isDemo }.count }
     var displayedTotalUSD: Int {
         isShowingSample
             ? displayedGarage.reduce(0) { $0 + $1.totalValueUSD }
@@ -197,7 +200,7 @@ final class AppStore: ObservableObject {
     }
 
     var foundViceIDs: Set<String> {
-        Set(displayedGarage.compactMap { $0.viceID })
+        Set(garage.filter { !$0.isDemo }.compactMap { $0.viceID })
     }
 
     /// Fair play: the same vehicle can be added once per 90 seconds.
@@ -220,8 +223,9 @@ final class AppStore: ObservableObject {
 
     func add(_ vehicle: ScannedVehicle) {
         garage.insert(vehicle, at: 0)
-        if showSampleGarage { showSampleGarage = false }
+        if showSampleGarage && !vehicle.isDemo { showSampleGarage = false }
         evaluateBounties()
+        onGarageChanged?()
     }
 
     func replace(_ vehicle: ScannedVehicle) {
@@ -230,6 +234,7 @@ final class AppStore: ObservableObject {
         }
         // A correction can complete a bounty (e.g. corrected to an SUV).
         evaluateBounties()
+        onGarageChanged?()
     }
 
     func delete(_ vehicle: ScannedVehicle) {
@@ -237,6 +242,7 @@ final class AppStore: ObservableObject {
         if let name = vehicle.photoFileName {
             try? FileManager.default.removeItem(at: Self.photoURL(name))
         }
+        onGarageChanged?()
     }
 
     // MARK: - Scan photos (stored privately on device; a copy is sent
@@ -271,6 +277,101 @@ final class AppStore: ObservableObject {
             return UIImage(named: bundled)
         }
         return nil
+    }
+
+    // MARK: - Account sync snapshot / merge / wipe
+
+    /// Called after garage-changing actions so the app can upload a
+    /// backup when signed in. Set by GrandVaultApp.
+    var onGarageChanged: (() -> Void)?
+
+    func snapshot() -> GarageSnapshot {
+        GarageSnapshot(alias: profile?.alias ?? "Driver",
+                       referralCode: profile?.referralCode ?? "",
+                       vehicles: garage,
+                       streakDays: streakDays,
+                       lastScanDayKey: lastScanDayKey,
+                       bountyCreditUSD: bountyCreditUSD,
+                       creditedBountyKeys: Array(creditedBountyKeys),
+                       garageValueUSD: garageTotalUSD)
+    }
+
+    /// Merge a restored backup into local state: union of vehicles
+    /// by id (local copy wins), best streak/bounty figures kept.
+    /// Returns true when anything changed.
+    @discardableResult
+    func mergeSnapshot(_ remote: GarageSnapshot) -> Bool {
+        var changed = false
+        let localIDs = Set(garage.map { $0.id })
+        let restored = remote.vehicles.filter { !localIDs.contains($0.id) }
+        if !restored.isEmpty {
+            garage = (garage + restored).sorted { $0.scannedAt > $1.scannedAt }
+            changed = true
+        }
+        if remote.bountyCreditUSD > bountyCreditUSD {
+            bountyCreditUSD = remote.bountyCreditUSD
+            UserDefaults.standard.set(bountyCreditUSD, forKey: "bountyCreditUSD")
+            changed = true
+        }
+        let mergedKeys = creditedBountyKeys.union(remote.creditedBountyKeys)
+        if mergedKeys != creditedBountyKeys {
+            creditedBountyKeys = mergedKeys
+            UserDefaults.standard.set(Array(creditedBountyKeys), forKey: "creditedBountyKeys")
+            changed = true
+        }
+        if remote.streakDays > streakDays {
+            streakDays = remote.streakDays
+            lastScanDayKey = remote.lastScanDayKey
+            UserDefaults.standard.set(streakDays, forKey: "streakDays")
+            UserDefaults.standard.set(lastScanDayKey, forKey: "lastScanDayKey")
+            changed = true
+        }
+        if profile == nil {
+            profile = DriverProfile(alias: remote.alias, provider: .guest,
+                                    referralCode: remote.referralCode.isEmpty
+                                        ? DriverProfile.makeReferralCode()
+                                        : remote.referralCode,
+                                    appleUserID: nil)
+            saveProfile()
+            changed = true
+        }
+        if showSampleGarage && !garage.isEmpty { showSampleGarage = false }
+        return changed
+    }
+
+    func updateAlias(_ alias: String) {
+        let trimmed = alias.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, profile != nil else { return }
+        profile?.alias = String(trimmed.prefix(24))
+        saveProfile()
+        onGarageChanged?()
+    }
+
+    /// Delete everything stored on this device: garage, photos,
+    /// profile, streak/bounty state and the Scanner AI key.
+    /// Account deletion on the server is separate (Settings).
+    func wipeLocalData() {
+        for vehicle in garage {
+            if let name = vehicle.photoFileName {
+                try? FileManager.default.removeItem(at: Self.photoURL(name))
+            }
+        }
+        garage = []
+        profile = nil
+        streakDays = 0
+        lastScanDayKey = nil
+        bountyCreditUSD = 0
+        creditedBountyKeys = []
+        referralBonusClaimed = false
+        showSampleGarage = true
+        KeychainStore.deleteKey()
+        let defaults = UserDefaults.standard
+        for key in [profileKey, garageKey, "referralBonusClaimed", "streakDays",
+                    "lastScanDayKey", "bountyCreditUSD", "creditedBountyKeys",
+                    "scannerAISettings", "vpicMakesCache", "vpicMakesCacheDate",
+                    "vpicModelsCache"] {
+            defaults.removeObject(forKey: key)
+        }
     }
 
     // MARK: - Sample garage (bundled photos, clearly labelled demo)
@@ -357,8 +458,10 @@ final class AppStore: ObservableObject {
         return vehicles
     }
 
-    var referralLink: String {
-        "https://grandvault.app/r/\(profile?.referralCode ?? "")"
+    /// Plain share text. There is no live referral program or
+    /// referral domain yet, so nothing here promises credit.
+    var shareText: String {
+        "Scan cars, grow your garage, climb the leaderboard with Grand Vault. My garage is worth \(Theme.money(garageTotalUSD))."
     }
 }
 

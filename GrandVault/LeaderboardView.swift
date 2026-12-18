@@ -5,7 +5,8 @@ import SwiftUI
 struct LeaderboardSheet: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) var dismiss
-    @State private var showReferral = false
+    /// True when shown as the Leaderboard tab.
+    var embedded: Bool = false
     @State private var selectedDriver: LeaderboardEntry?
 
     private var board: [LeaderboardEntry] { store.leaderboard }
@@ -26,16 +27,17 @@ struct LeaderboardSheet: View {
                         .tracking(-0.5)
                         .foregroundStyle(Theme.textPrimary)
                     Spacer()
-                    CloseButton { dismiss() }
+                    if !embedded { CloseButton { dismiss() } }
                 }
                 .padding(.horizontal, Theme.pagePadding)
-                .padding(.top, 20)
+                .padding(.top, embedded ? 16 : 20)
                 .padding(.bottom, 16)
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         ownStatus
-                        referralCard
+                        previewNotice
+                        shareCard
 
                         Text("Top 50")
                             .font(Theme.display(20, .heavy))
@@ -67,6 +69,9 @@ struct LeaderboardSheet: View {
                     }
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 32)
+                }
+                if embedded {
+                    AdBannerSlot()
                 }
             }
         }
@@ -101,35 +106,41 @@ struct LeaderboardSheet: View {
                 .stroke(Theme.mint.opacity(0.6), lineWidth: 1.5))
             .shadow(color: Theme.mint.opacity(0.15), radius: 8)
         } else {
-            PrimaryButton(title: "Scan your first vehicle") { dismiss() }
+            PrimaryButton(title: "Scan your first vehicle") { if !embedded { dismiss() } }
         }
     }
 
-    private var referralCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 16) {
-                Text("Refer a friend and you both get $1,000 added to your garage when they scan their first vehicle.")
-                    .font(Theme.font(14))
-                    .foregroundStyle(Theme.textSecondary)
-                Spacer(minLength: 8)
-                Button {
-                    withAnimation(Theme.easeOut(0.24)) { showReferral.toggle() }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "person.badge.plus")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(Theme.gold)
-                        Text("Refer").font(Theme.font(15, .bold))
-                    }
-                    .foregroundStyle(Theme.textPrimary)
-                    .padding(.horizontal, 16)
-                    .frame(height: 44)
-                    .raisedSurface()
+    /// Honest label: rivals are sample data until live rankings ship.
+    private var previewNotice: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "eye")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Theme.cyan)
+            Text("Preview leaderboard. Rival drivers are sample data until live rankings launch — your garage value and rank against them are real.")
+                .font(Theme.font(13))
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .padding(14)
+        .cardSurface()
+    }
+
+    private var shareCard: some View {
+        HStack(alignment: .center, spacing: 14) {
+            Text("Share Grand Vault with a friend and compare garages.")
+                .font(Theme.font(14))
+                .foregroundStyle(Theme.textSecondary)
+            Spacer(minLength: 8)
+            ShareLink(item: store.shareText) {
+                HStack(spacing: 8) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Theme.gold)
+                    Text("Share").font(Theme.font(15, .bold))
                 }
-                .buttonStyle(PressButtonStyle())
-            }
-            if showReferral {
-                ReferralExpandView(link: store.referralLink)
+                .foregroundStyle(Theme.textPrimary)
+                .padding(.horizontal, 16)
+                .frame(height: 44)
+                .raisedSurface()
             }
         }
         .padding(16)
@@ -185,7 +196,7 @@ struct DriverGarageSheet: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             VStack(spacing: 0) {
-                SheetHeader(title: driver.alias,
+                SheetHeader(title: driver.isYou ? driver.alias : driver.alias + " · Sample",
                             trailing: Theme.money(driver.valueUSD)) { dismiss() }
                 if driver.garage.isEmpty {
                     Spacer()

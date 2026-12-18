@@ -3,15 +3,18 @@ import PhotosUI
 import AVFoundation
 
 enum ScannerSheet: String, Identifiable {
-    case help, garage, leaderboard, profile, bounties
+    case help, bounties
     var id: String { rawValue }
 }
 
-/// Scanner home: full-bleed camera/photo over the top ~72% of the
-/// screen, dark navy control bar below, HUD result card with a
-/// connector dot on the photo. Sheets slide over it; no tab bar.
+/// Scanner tab: full-bleed camera/photo over the top of the
+/// screen, dark navy control bar below with a smaller hold-to-scan
+/// button low in thumb reach above the tab bar, HUD result card
+/// with a connector dot on the photo.
 struct ScanView: View {
     @EnvironmentObject var store: AppStore
+    @EnvironmentObject var ads: AdsManager
+    @Binding var selectedTab: AppTab
     @StateObject private var camera = CameraController()
 
     enum Phase: Equatable {
@@ -61,7 +64,7 @@ struct ScanView: View {
             let safeTop = geo.safeAreaInsets.top
             let safeBottom = geo.safeAreaInsets.bottom
             let fullHeight = geo.size.height + safeTop + safeBottom
-            let photoHeight = fullHeight * 0.72
+            let photoHeight = fullHeight * 0.70
             ZStack(alignment: .top) {
                 Theme.barBg.ignoresSafeArea()
                 VStack(spacing: 0) {
@@ -84,9 +87,6 @@ struct ScanView: View {
             Group {
                 switch which {
                 case .help: HelpSheet()
-                case .garage: GarageSheet()
-                case .leaderboard: LeaderboardSheet()
-                case .profile: ProfileSheet()
                 case .bounties: BountiesSheet()
                 }
             }
@@ -228,7 +228,7 @@ struct ScanView: View {
         HStack(spacing: 6) {
             LogoView(compact: true)
             Spacer(minLength: 2)
-            Button { sheet = .profile } label: {
+            Button { selectedTab = .settings } label: {
                 HStack(spacing: 7) {
                     Text(pillAlias)
                         .font(Theme.font(13, .bold))
@@ -252,7 +252,7 @@ struct ScanView: View {
                 .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
             }
             .buttonStyle(PressButtonStyle())
-            .accessibilityLabel("Profile, \(store.currentStreak) day streak")
+            .accessibilityLabel("Settings, \(store.currentStreak) day streak")
 
             ShareLink(item: shareText) {
                 Image(systemName: "square.and.arrow.down")
@@ -276,9 +276,7 @@ struct ScanView: View {
         }
     }
 
-    private var shareText: String {
-        "My Grand Vault garage is worth \(Theme.money(store.garageTotalUSD)). Scan cars, grow your garage, climb the leaderboard: \(store.referralLink)"
-    }
+    private var shareText: String { store.shareText }
 
     private var bountiesPill: some View {
         Button { sheet = .bounties } label: {
@@ -463,7 +461,7 @@ struct ScanView: View {
                     .font(Theme.font(14, .bold))
                     .foregroundStyle(Theme.cyan)
                 Spacer()
-                Text(vehicle.category + (vehicle.isDemo ? " · Demo" : ""))
+                Text(vehicle.category + (vehicle.isDemo ? " · Demo, does not count" : ""))
                     .font(Theme.font(13, .bold))
                     .foregroundStyle(Theme.textMuted)
                 Button {
@@ -541,6 +539,11 @@ struct ScanView: View {
     }
 
     private func dismissResult() {
+        if case .result(let id) = phase,
+           let vehicle = store.garage.first(where: { $0.id == id }),
+           !vehicle.isDemo {
+            ads.resultDismissed()
+        }
         withAnimation(Theme.easeOut(0.24)) {
             phase = .idle
             frozenImage = nil
@@ -551,64 +554,46 @@ struct ScanView: View {
     // MARK: Bottom control bar
 
     private func bottomBar(height: CGFloat, safeBottom: CGFloat) -> some View {
-        VStack(spacing: 6) {
-            HStack(alignment: .top) {
-                sideButton(systemName: "trophy.fill", label: "Leaderboard",
-                           color: Theme.gold) { sheet = .leaderboard }
+        // Controls sit low, in thumb reach just above the tab bar:
+        // Photo and Demo flank a smaller 80pt hold-to-scan button.
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            HStack(alignment: .center) {
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    sideControl(systemName: "photo", label: "Photo")
+                }
                 Spacer()
                 scanButton
-                    .offset(y: -24)
                 Spacer()
-                sideButton(systemName: "door.garage.closed", label: "Garage",
-                           color: Theme.textPrimary) { sheet = .garage }
-            }
-            .padding(.horizontal, 22)
-
-            HStack(spacing: 28) {
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label("Photo", systemImage: "photo")
-                        .font(Theme.font(13, .bold))
-                        .foregroundStyle(Theme.textSecondary)
-                }
                 Button {
                     Task { await demoScan() }
                 } label: {
-                    Label("Demo scan", systemImage: "play.circle.fill")
-                        .font(Theme.font(13, .bold))
-                        .foregroundStyle(Theme.textSecondary)
+                    sideControl(systemName: "play.circle.fill", label: "Demo")
                 }
                 .buttonStyle(PressButtonStyle())
             }
-            .padding(.top, 2)
-            Spacer(minLength: 0)
+            .padding(.horizontal, 28)
+            .padding(.bottom, 10)
         }
-        .padding(.top, 4)
-        .padding(.bottom, max(safeBottom, 10))
         .frame(height: height)
         .background(Theme.barBg)
     }
 
-    private func sideButton(systemName: String, label: String, color: Color,
-                            action: @escaping () -> Void) -> some View {
-        VStack(spacing: 8) {
-            Button(action: action) {
-                Image(systemName: systemName)
-                    .font(.system(size: 25, weight: .bold))
-                    .foregroundStyle(color)
-                    .frame(width: 66, height: 66)
-                    .background(Circle().fill(Theme.card))
-                    .overlay(Circle().stroke(Theme.hairline, lineWidth: 1.2))
-                    .shadow(color: color.opacity(0.15), radius: 6)
-            }
-            .buttonStyle(PressButtonStyle())
-            Text(label)
-                .font(Theme.font(13, .bold))
+    private func sideControl(systemName: String, label: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: systemName)
+                .font(.system(size: 21, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
+                .frame(width: 54, height: 54)
+                .background(Circle().fill(Theme.card))
+                .overlay(Circle().stroke(Theme.hairline, lineWidth: 1.2))
+            Text(label)
+                .font(Theme.font(12, .bold))
+                .foregroundStyle(Theme.textSecondary)
                 .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
         }
-        .frame(width: 88)
-        .padding(.top, 22)
+        .frame(width: 72)
+        .contentShape(Rectangle())
     }
 
     private var scanProgress: Double? {
@@ -621,32 +606,32 @@ struct ScanView: View {
     }
 
     private var scanButton: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 7) {
             ZStack {
                 Circle()
                     .fill(Theme.mint)
-                    .frame(width: 88, height: 88)
+                    .frame(width: 80, height: 80)
                 Circle()
                     .stroke(Theme.ringGradient, lineWidth: 5)
-                    .frame(width: 98, height: 98)
+                    .frame(width: 88, height: 88)
                 if let progress = scanProgress, progress < 1 {
                     Circle()
                         .trim(from: 0, to: progress)
                         .stroke(Theme.onPrimary.opacity(0.55),
                                 style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        .frame(width: 78, height: 78)
+                        .frame(width: 70, height: 70)
                         .rotationEffect(.degrees(-90))
                 }
                 if case .result = phase {
                     Image(systemName: "checkmark.circle")
-                        .font(.system(size: 46, weight: .semibold))
+                        .font(.system(size: 40, weight: .semibold))
                         .foregroundStyle(Theme.onPrimary)
                 } else {
                     ScanBracketIcon(color: Theme.onPrimary, lineWidth: 4)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 34, height: 34)
                 }
             }
-            .shadow(color: Theme.mint.opacity(0.55), radius: 18)
+            .shadow(color: Theme.mint.opacity(0.55), radius: 14)
             .shadow(color: Theme.pink.opacity(0.30), radius: 30)
             .scaleEffect(isHolding ? 0.96 : 1)
             .animation(Theme.easeOut(0.15), value: isHolding)
@@ -658,11 +643,11 @@ struct ScanView: View {
             .accessibilityLabel(scanButtonLabel)
 
             Text(scanButtonLabel)
-                .font(Theme.display(17, .heavy))
+                .font(Theme.display(15, .heavy))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(height: 24)
+                .frame(height: 20)
         }
     }
 
@@ -863,9 +848,9 @@ struct ScanView: View {
                 vehicle.claimedKey = vehicle.claimKey
             }
         }
-        // Streak day is recorded for every added scan, then the
-        // breakdown is computed with today's streak length.
-        let streakDays = store.recordScanDay()
+        // Demo scans never record a streak day or earn streak bonus:
+        // they are a preview, not progress.
+        let streakDays = isDemo ? 0 : store.recordScanDay()
         let breakdown = ScoreEngine.breakdown(
             base: vehicle.valueUSD, category: vehicle.category,
             isVice: vice != nil, worldFirst: worldFirst, streakDays: streakDays)
@@ -1416,10 +1401,12 @@ struct HelpSheet: View {
          "World First: +50% if nobody has claimed that make and model before. Vice bonus: +25% when the car matches a Vice vehicle. Rarity: Rare +$2,500, Epic +$7,500, Legendary +$15,000, based on base value. The result card shows every row you earned; tap it to collapse or expand."),
         ("Keep your streak alive",
          "Scan on consecutive days to build a streak. At 3 days every scan earns +2% of base value, 7 days +5%, and 14 days +10%. Miss a day and the streak resets."),
+        ("Demo scans do not count",
+         "Demo scans and the sample garage are previews. They never add to your garage total, streak, bounties or leaderboard."),
         ("Daily Bounties",
          "Three bounties rotate every day — tap the Daily Bounties pill on the scanner. Each completed bounty adds +$1,000 bounty credit to your garage total."),
         ("Climb the leaderboard",
-         "Drivers are ranked by total garage value, bounty credit included. Scan more valuable vehicles to climb.")
+         "Drivers are ranked by total garage value, bounty credit included. The leaderboard is a preview with sample rival drivers until live rankings launch.")
     ]
 
     var body: some View {

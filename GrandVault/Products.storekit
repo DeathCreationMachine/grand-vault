@@ -1,0 +1,28 @@
+{
+  "identifier": "grandvault-products",
+  "version": {
+    "major": 3,
+    "minor": 0
+  },
+  "nonRenewingSubscriptions": [],
+  "subscriptionGroups": [],
+  "products": [
+    {
+      "productID": "com.abdulrahman.grandvault.removeads",
+      "type": "NonConsumable",
+      "displayPrice": "2.99",
+      "familyShareable": false,
+      "localizations": [
+        {
+          "locale": "en_US",
+          "displayName": "Remove Ads",
+          "description": "Remove banner and interstitial ads forever."
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "_storeKitErrors": [],
+    "_failTransactionsEnabled": false
+  }
+}

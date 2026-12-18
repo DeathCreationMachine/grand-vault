@@ -54,6 +54,9 @@ struct VehicleDetailSheet: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
+                        Text("Typical specs for this vehicle — estimates, not exact trim data.")
+                            .font(Theme.font(12, .bold))
+                            .foregroundStyle(Theme.textMuted)
                         VStack(spacing: 0) {
                             statRow("Curb weight", "\(vehicle.weightKg) kg")
                             statRow("Power", "\(vehicle.powerHp) hp")
@@ -118,7 +121,7 @@ struct VehicleDetailSheet: View {
                         }
 
                         if isOwn {
-                            Text("Scanned \(vehicle.scannedAt.formatted(date: .abbreviated, time: .shortened))")
+                            Text(vehicle.isDemo ? "Demo scan — does not count toward your garage total" : "In your garage")
                                 .font(Theme.mono(13))
                                 .foregroundStyle(Theme.textMuted)
                         }
