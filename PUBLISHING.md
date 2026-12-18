@@ -150,3 +150,23 @@ for the device identifier.
   garage, detail, correction picker, help copy) per Abdulrahman —
   exact year is not reliably identifiable from a photo. Internal
   year estimate retained for valuation only; backend unchanged.
+
+## Upgrade checklist (accounts / ads / Remove Ads)
+
+Before the next TestFlight build:
+1. Done: `googleIOSClientID` + `appodealAppKey` in
+   `GrandVault/AppConfig.swift`, reversed Google client ID in
+   `Info.plist`, `GOOGLE_CLIENT_IDS` in `backend/wrangler.toml`.
+2. Create the non-consumable `com.abdulrahman.grandvault.removeads`
+   ($2.99) in App Store Connect with a review screenshot.
+3. Deploy the backend accounts/sync update (see
+   `backend/README.md`): apply `migrations/0002_accounts_sync.sql`
+   with `wrangler d1 execute --remote --file=...`, set
+   `GOOGLE_CLIENT_IDS`, `wrangler deploy`, smoke-test `/auth/me`.
+4. Privacy labels now include account email/name/user ID (linked,
+   app functionality), photos (not linked), and Appodeal ads data
+   (device ID / advertising data / product interaction, tracking).
+   `PrivacyInfo.xcprivacy` matches; update App Store Connect labels
+   to match before submission.
+5. Still placeholder: preview leaderboard with sample rivals
+   (labelled in-app), no referral program, scan photos do not sync.

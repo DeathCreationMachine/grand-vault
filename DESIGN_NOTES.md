@@ -270,3 +270,13 @@ history.
 
 - 2026-12-16: titles are make + model (+ trim), no year anywhere
   user-facing (Abdulrahman's call; AI year guesses undermined trust).
+
+## Settings tab + smaller scan button (upgrade)
+
+Unslop within the approved navy/mint/gold HUD identity: four tabs
+(Scanner/Garage/Leaderboard/Settings), 80pt hold-to-scan button low
+above the tab bar with Photo/Demo flanking it, settings as calm
+cards (profile stats, account, Remove Ads, Scanner AI, preferences,
+about, data) with one mint primary action per card, sentence case,
+no new glows. Preview leaderboard and demo/sample states are
+labelled in-app instead of presented as real.

@@ -155,3 +155,29 @@ camera, or use the manual Codemagic workflows (see `codemagic.yaml`).
   formula, Codable field, backend contract unchanged) and is never
   shown; the correction picker has no year stepper, and the old
   "older than 2015" bounty was replaced with "Scan a white car".
+
+## Accounts, ads and settings (upgrade)
+
+- Four tabs: Scanner, Garage, Leaderboard, Settings. The
+  hold-to-scan button is smaller (80pt) and sits low above the tab
+  bar, flanked by Photo and Demo.
+- Accounts are optional; guest scanning is full play. Sign in with
+  Apple, Google, or email in Settings (or on the landing screen) to
+  back up the garage (vehicle records, alias, streak, bounty
+  credit — not scan photos) to the backend and restore it on a new
+  phone. Delete account and delete local data live in Settings.
+  Backend endpoints and deploy steps: `backend/README.md`.
+- Monetization: Appodeal banner on Garage/Leaderboard (never over
+  the camera) plus one interstitial after every third dismissed
+  scan result, and a one-time Remove Ads purchase
+  (`com.abdulrahman.grandvault.removeads`, $2.99) with Restore.
+  No subscription: a scanner has nothing recurring to sell yet.
+- App identifiers live in `GrandVault/AppConfig.swift`
+  (`googleIOSClientID`, `appodealAppKey`), the reversed Google
+  client ID in `Info.plist`, and `GOOGLE_CLIENT_IDS` in
+  `backend/wrangler.toml` — all filled with the real Grand Vault
+  values.
+- Honesty fixes: the leaderboard is labelled a preview with sample
+  rival drivers, the simulated referral credit/link is removed
+  (sharing is plain text), and demo scans/sample garage never count
+  toward garage total, streak, bounties or leaderboard.
