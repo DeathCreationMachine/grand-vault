@@ -92,7 +92,7 @@ final class MonetizationManager: ObservableObject {
         isWorking = true
         defer { isWorking = false }
         do {
-            try await AppStore.sync()
+            try await StoreKit.AppStore.sync()
             await refreshEntitlements()
             message = adsRemoved
                 ? "Purchases restored. Ads are off."
