@@ -48,6 +48,8 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>GIDClientID</key>
+	<string>599140635102-1hcrnv01vf7p9rn74jlpgl4ptithbrsu.apps.googleusercontent.com</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>Your advertising identifier is used to show more relevant ads and measure ad performance. You can decline and still scan.</string>
 	<key>SKAdNetworkItems</key>
