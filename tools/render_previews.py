@@ -293,44 +293,68 @@ def scanner_base(photo, crop_y=0.42, streak=1, bounties="0/3"):
     text(d, (bx0 + bw - 26, by0 + 48), "›", 40, SECONDARY, bold=True, anchor="mm")
     return im, d
 
+def tab_bar(d, selected="Scanner"):
+    """Bottom tab bar: Scanner / Garage / Leaderboard / Settings."""
+    top = H - 168
+    d.rectangle([0, top, W, H], fill=BAR)
+    d.line([(0, top), (W, top)], fill=HAIR, width=2)
+    tabs = [("Scanner", "viewfinder"), ("Garage", "garage"),
+            ("Leaderboard", "trophy"), ("Settings", "gear")]
+    for i, (label, kind) in enumerate(tabs):
+        cx = int(W * (i + 0.5) / 4)
+        col = MINT if label == selected else MUTED
+        cy = top + 52
+        if kind == "viewfinder":
+            brackets(d, cx - 24, cy - 24, 48, col, width=5, dot=True)
+        elif kind == "garage":
+            garage_icon(d, cx, cy, 30, col)
+        elif kind == "trophy":
+            trophy(d, cx, cy, 40, col, fill=(label == selected))
+        else:
+            d.ellipse([cx - 22, cy - 22, cx + 22, cy + 22], outline=col, width=6)
+            d.ellipse([cx - 7, cy - 7, cx + 7, cy + 7], fill=col)
+        text(d, (cx, top + 96), label, 24, col, bold=True, anchor="ma")
+    return d
+
 def bottom_bar(im, state="idle", pct="Hold to scan"):
+    """Smaller 80pt hold-to-scan button low in thumb reach, Photo and
+    Demo flanking it, tab bar below."""
     d = ImageDraw.Draw(im, "RGBA")
     d.rectangle([0, PHOTO_H, W, H], fill=BAR)
-    cy = PHOTO_H + 118
-    for cx, kind, lab in [(128, "trophy", "Leaderboard"), (W - 128, "garage", "Garage")]:
-        d.ellipse([cx - 66, cy - 66, cx + 66, cy + 66], fill=CARD, outline=HAIR, width=2)
-        if kind == "trophy":
-            trophy(d, cx, cy, 46, GOLD, fill=True)
+    cy = H - 168 - 150          # centre row just above the tab bar
+    for cx, lab in [(140, "Photo"), (W - 140, "Demo")]:
+        d.ellipse([cx - 54, cy - 54, cx + 54, cy + 54], fill=CARD, outline=HAIR, width=2)
+        if lab == "Photo":
+            rr(d, [cx - 26, cy - 20, cx + 26, cy + 20], 8, outline=TEXT, width=5)
+            d.ellipse([cx - 9, cy - 9, cx + 9, cy + 9], outline=TEXT, width=5)
         else:
-            garage_icon(d, cx, cy, 34, TEXT)
-        text(d, (cx, cy + 92), lab, 29, TEXT, bold=True, anchor="ma")
-    # centre mint button with cyan->pink gradient ring, straddling the bar top
-    cx, cyy, r = W // 2, PHOTO_H + 62, 92
+            d.polygon([(cx - 14, cy - 22), (cx - 14, cy + 22), (cx + 24, cy)], fill=TEXT)
+        text(d, (cx, cy + 68), lab, 25, SECONDARY, bold=True, anchor="ma")
+    # centre mint button (80pt) with gradient ring
+    cx, cyy, r = W // 2, cy - 18, 80
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    gd.ellipse([cx - r - 14, cyy - r - 14, cx + r + 14, cyy + r + 14], fill=MINT + (110,))
-    im.paste(Image.alpha_composite(im.convert("RGBA"), glow.filter(ImageFilter.GaussianBlur(28))).convert("RGB"), (0, 0))
+    gd.ellipse([cx - r - 10, cyy - r - 10, cx + r + 10, cyy + r + 10], fill=MINT + (90,))
+    im.paste(Image.alpha_composite(im.convert("RGBA"), glow.filter(ImageFilter.GaussianBlur(24))).convert("RGB"), (0, 0))
     d = ImageDraw.Draw(im, "RGBA")
     d.ellipse([cx - r, cyy - r, cx + r, cyy + r], fill=MINT)
     for i in range(180):
         a0 = -90 + i * 2
         t = i / 180
-        # cyan -> violet -> pink -> cyan
         stops = [(0.0, CYAN), (0.38, (111, 141, 245)), (0.72, PINK), (1.0, CYAN)]
         for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
             if t0 <= t <= t1:
                 u = (t - t0) / (t1 - t0)
                 col = tuple(int(c0[k] + (c1[k] - c0[k]) * u) for k in range(3))
-        d.arc([cx - r - 12, cyy - r - 12, cx + r + 12, cyy + r + 12],
-              a0, a0 + 3, fill=col, width=10)
+        d.arc([cx - r - 10, cyy - r - 10, cx + r + 10, cyy + r + 10],
+              a0, a0 + 3, fill=col, width=9)
     if state == "result":
-        check_circle(d, cx, cyy, 52, DARK, width=7)
+        check_circle(d, cx, cyy, 44, DARK, width=7)
     else:
-        brackets(d, cx - 44, cyy - 44, 88, DARK, width=8, dot=True)
-    text_condensed(im, (cx, cyy + r + 34), pct, 40, TEXT, anchor="ma")
+        brackets(d, cx - 36, cyy - 36, 72, DARK, width=8, dot=True)
+    text_condensed(im, (cx, cyy + r + 22), pct, 34, TEXT, anchor="ma")
     d = ImageDraw.Draw(im, "RGBA")
-    text(d, (cx - 130, PHOTO_H + 352), "Photo", 27, SECONDARY, bold=True, anchor="ma")
-    text(d, (cx + 130, PHOTO_H + 352), "Demo scan", 27, SECONDARY, bold=True, anchor="ma")
+    tab_bar(d, "Scanner")
     return d
 
 def connector(d, card_top, height):
@@ -520,7 +544,9 @@ def filter_row(d, selected):
 
 # ---------- 04 Garage ----------
 im, d = canvas()
-d = sheet_header(im, "Garage", "$482,375")
+text_condensed(im, (40, 60), "Garage", 56, TEXT)
+text_condensed(im, (W - 40, 66), "$482,375", 40, MINT, anchor="ra")
+d = ImageDraw.Draw(im, "RGBA")
 filter_row(d, "All")
 rr(d, [40, 262, W - 40, 346], 28, fill=CARD, outline=GOLD + (170,), width=2)
 target_icon(d, 84, 304, 20, GOLD)
@@ -548,11 +574,14 @@ for i, (photo, title, cat, val, bonus, cy_) in enumerate(cards):
     d = ImageDraw.Draw(im, "RGBA")
     if bonus:
         text(d, (x + 20, y + 436), bonus, 25, PINK, bold=True)
+tab_bar(d, "Garage")
 save(im, "04-garage.png")
 
 # ---------- 05 Vice catalog ----------
 im, d = canvas()
-d = sheet_header(im, "Garage", "$482,375")
+text_condensed(im, (40, 60), "Garage", 56, TEXT)
+text_condensed(im, (W - 40, 66), "$482,375", 40, MINT, anchor="ra")
+d = ImageDraw.Draw(im, "RGBA")
 filter_row(d, "Vice Vehicles")
 text_condensed(im, (40, 276), "Vice Vehicles", 40, TEXT)
 d = ImageDraw.Draw(im, "RGBA")
@@ -699,4 +728,42 @@ for line in wrap(d, "Bounties reset at midnight local time. Credit is credited o
     text(d, (40, y), line, 27, MUTED, bold=True)
     y += 38
 save(im, "08-bounties.png")
+
+# ---------- 09 Settings ----------
+im, d = canvas()
+text_condensed(im, (40, 84), "Settings", 56, TEXT)
+d = ImageDraw.Draw(im, "RGBA")
+def settings_card(y, h):
+    rr(d, [40, y, W - 40, y + h], 36, fill=CARD, outline=HAIR, width=2)
+    return y
+y = settings_card(190, 300)
+d.ellipse([72, y + 36, 184, y + 148], fill=RAISED, outline=HAIR, width=2)
+text(d, (128, y + 92), "◉", 52, MINT, bold=True, anchor="mm")
+text(d, (212, y + 52), "Driver-27f3a9c1d", 34, TEXT, bold=True)
+text(d, (212, y + 104), "Guest driver", 27, SECONDARY)
+text(d, (W - 72, y + 52), "Edit", 28, CYAN, bold=True, anchor="ra")
+for i, (val, lab) in enumerate([("$56,250", "Garage value"), ("4", "Scans"), ("1", "Streak")]):
+    x = 72 + i * 220
+    text_condensed(im, (x, y + 176), val, 36, MINT)
+    d = ImageDraw.Draw(im, "RGBA")
+    text(d, (x, y + 228), lab, 24, MUTED, bold=True)
+y = settings_card(530, 470)
+text(d, (72, y + 40), "Account", 34, TEXT, bold=True)
+for i, line in enumerate(wrap(d, "You are playing as a guest. Sign in only to back up "
+                                 "your garage and restore it on a new phone.", 27, W - 144)):
+    text(d, (72, y + 96 + i * 36), line, 27, SECONDARY)
+rr(d, [72, y + 190, W - 72, y + 290], 28, outline=TEXT, width=3)
+text(d, (W / 2, y + 240), "Continue with Apple", 30, TEXT, bold=True, anchor="mm")
+rr(d, [72, y + 314, W - 72, y + 414], 28, fill=RAISED, outline=HAIR, width=2)
+text(d, (W / 2, y + 364), "G   Continue with Google", 30, TEXT, bold=True, anchor="mm")
+y = settings_card(1040, 330)
+text(d, (72, y + 40), "Ads", 34, TEXT, bold=True)
+for i, line in enumerate(wrap(d, "Free with a small banner and an occasional ad. "
+                                 "Remove them forever — no subscription.", 27, W - 144)):
+    text(d, (72, y + 96 + i * 36), line, 27, SECONDARY)
+rr(d, [72, y + 190, W - 72, y + 294], 28, fill=MINT)
+text(d, (W / 2, y + 242), "Remove Ads — $2.99", 31, DARK, bold=True, anchor="mm")
+tab_bar(d, "Settings")
+save(im, "09-settings.png")
+
 print("done")
