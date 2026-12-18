@@ -22,9 +22,19 @@
 		80C4415315DA3CB133F70D36 /* GarageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 920805E48CDB2906063E206D /* GarageView.swift */; };
 		8713E673124ED06DBBEF4953 /* CarDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A18BF032A2BCBE4C58D70F /* CarDetailView.swift */; };
 		230D936BDC8B8AAB6D233284 /* LeaderboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF3FE898082A2E90B0E418D6 /* LeaderboardView.swift */; };
-		9B467B8049AE59936041875A /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CFE1A019410A8FAA8101CDD /* ProfileView.swift */; };
 		D1DB38210D74A42946B76F21 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AEA281B5BD8003F20613AF6E /* Assets.xcassets */; };
 		504A53F9A3F936539BB42A7D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8071F90A209E057C8A47DB37 /* PrivacyInfo.xcprivacy */; };
+		D1510B24BE4B7D435A174AAD /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C71AF656EE5D1CDC95165DB /* AppConfig.swift */; };
+		32AA26F6DD6107BAA1822D6F /* AuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 075A713B5EDAD56354DE0A97 /* AuthManager.swift */; };
+		D03EBC347D83C9F565CE46F3 /* AdsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28F4E271D9FC530757B5076A /* AdsManager.swift */; };
+		B5ABF1DD8EC6D1845FE877A6 /* Monetization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E4D93C264E538CC4A0D92E4 /* Monetization.swift */; };
+		C756EC8DA39F4B7540A1087F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56D3CAAD141A190AD0034B98 /* SettingsView.swift */; };
+		755B21BB5C7BFCEBD85AC4E3 /* AppodealSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 4D75DA279E900A1D86BAD9E3 /* AppodealSDK */; };
+		2C975593E54E3592D4DFB586 /* AppodealBidMachineAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = AB92F9A884B13032CBF7B833 /* AppodealBidMachineAdapter */; };
+		7AB2419908696A68D93F3972 /* AppodealInMobiAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = AD4147AA14F3DCB05F50F6F1 /* AppodealInMobiAdapter */; };
+		D3349C60B87061BBBE4DB289 /* AppodealUnityAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = B1A290DCDD75F8E9D935696A /* AppodealUnityAdapter */; };
+		7FB9F10BB470EDC266F2AC32 /* AppodealAppLovinAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = 558A77F8F90308CBF5DFE85F /* AppodealAppLovinAdapter */; };
+		33B2B3CCC3CDBAF2B50447C9 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = B4B30C052F33B3667B632B54 /* GoogleSignIn */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -43,12 +53,17 @@
 		920805E48CDB2906063E206D /* GarageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarageView.swift; sourceTree = "<group>"; };
 		F9A18BF032A2BCBE4C58D70F /* CarDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarDetailView.swift; sourceTree = "<group>"; };
 		EF3FE898082A2E90B0E418D6 /* LeaderboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaderboardView.swift; sourceTree = "<group>"; };
-		0CFE1A019410A8FAA8101CDD /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		AEA281B5BD8003F20613AF6E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		27E6FB866A69F83DBC060249 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		87E98D1DE512182CDCC1056D /* GrandVault.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GrandVault.entitlements; sourceTree = "<group>"; };
 		8071F90A209E057C8A47DB37 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		01C65C83F5ECD0C44B935B22 /* GrandVault.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GrandVault.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1C71AF656EE5D1CDC95165DB /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
+		075A713B5EDAD56354DE0A97 /* AuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthManager.swift; sourceTree = "<group>"; };
+		28F4E271D9FC530757B5076A /* AdsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdsManager.swift; sourceTree = "<group>"; };
+		4E4D93C264E538CC4A0D92E4 /* Monetization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Monetization.swift; sourceTree = "<group>"; };
+		56D3CAAD141A190AD0034B98 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		BD81A8C2846FBADC946FFC8E /* Products.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Products.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -56,6 +71,12 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				755B21BB5C7BFCEBD85AC4E3 /* AppodealSDK in Frameworks */,
+				2C975593E54E3592D4DFB586 /* AppodealBidMachineAdapter in Frameworks */,
+				7AB2419908696A68D93F3972 /* AppodealInMobiAdapter in Frameworks */,
+				D3349C60B87061BBBE4DB289 /* AppodealUnityAdapter in Frameworks */,
+				7FB9F10BB470EDC266F2AC32 /* AppodealAppLovinAdapter in Frameworks */,
+				33B2B3CCC3CDBAF2B50447C9 /* GoogleSignIn in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -88,8 +109,13 @@
 				920805E48CDB2906063E206D /* GarageView.swift */,
 				F9A18BF032A2BCBE4C58D70F /* CarDetailView.swift */,
 				EF3FE898082A2E90B0E418D6 /* LeaderboardView.swift */,
-				0CFE1A019410A8FAA8101CDD /* ProfileView.swift */,
+				1C71AF656EE5D1CDC95165DB /* AppConfig.swift */,
+				075A713B5EDAD56354DE0A97 /* AuthManager.swift */,
+				28F4E271D9FC530757B5076A /* AdsManager.swift */,
+				4E4D93C264E538CC4A0D92E4 /* Monetization.swift */,
+				56D3CAAD141A190AD0034B98 /* SettingsView.swift */,
 				AEA281B5BD8003F20613AF6E /* Assets.xcassets */,
+				BD81A8C2846FBADC946FFC8E /* Products.storekit */,
 				27E6FB866A69F83DBC060249 /* Info.plist */,
 				87E98D1DE512182CDCC1056D /* GrandVault.entitlements */,
 				8071F90A209E057C8A47DB37 /* PrivacyInfo.xcprivacy */,
@@ -121,6 +147,14 @@
 			dependencies = (
 			);
 			name = GrandVault;
+			packageProductDependencies = (
+				4D75DA279E900A1D86BAD9E3 /* AppodealSDK */,
+				AB92F9A884B13032CBF7B833 /* AppodealBidMachineAdapter */,
+				AD4147AA14F3DCB05F50F6F1 /* AppodealInMobiAdapter */,
+				B1A290DCDD75F8E9D935696A /* AppodealUnityAdapter */,
+				558A77F8F90308CBF5DFE85F /* AppodealAppLovinAdapter */,
+				B4B30C052F33B3667B632B54 /* GoogleSignIn */,
+			);
 			productName = GrandVault;
 			productReference = 01C65C83F5ECD0C44B935B22 /* GrandVault.app */;
 			productType = "com.apple.product-type.application";
@@ -149,6 +183,14 @@
 				Base,
 			);
 			mainGroup = 9C085ACE18D156BBA0352DE2;
+			packageReferences = (
+				E5094E8390F12D467593D4AE /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package" */,
+				91386A04BBCB3C84C7145522 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-BidMachine" */,
+				8534F11E460B2618995A2D66 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-InMobi" */,
+				E1F71F587504C22994AC5422 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-UnityAds" */,
+				774CCB23ADAD25D497281905 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-AppLovin" */,
+				ED3298BDE4F753AD9886F4CF /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
+			);
 			productRefGroup = F5A35738B405FFCBAEB69889 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -177,8 +219,12 @@
 				3F47A7094836612AC11132D9 /* ScanView.swift in Sources */,
 				80C4415315DA3CB133F70D36 /* GarageView.swift in Sources */,
 				8713E673124ED06DBBEF4953 /* CarDetailView.swift in Sources */,
+				C756EC8DA39F4B7540A1087F /* SettingsView.swift in Sources */,
+				B5ABF1DD8EC6D1845FE877A6 /* Monetization.swift in Sources */,
+				D03EBC347D83C9F565CE46F3 /* AdsManager.swift in Sources */,
+				32AA26F6DD6107BAA1822D6F /* AuthManager.swift in Sources */,
+				D1510B24BE4B7D435A174AAD /* AppConfig.swift in Sources */,
 				230D936BDC8B8AAB6D233284 /* LeaderboardView.swift in Sources */,
-				9B467B8049AE59936041875A /* ProfileView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -195,6 +241,90 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		E5094E8390F12D467593D4AE /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/appodeal/Appodeal-Swift-Package.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 4.4.1;
+			};
+		};
+		91386A04BBCB3C84C7145522 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-BidMachine" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/appodeal/Appodeal-Swift-Package-BidMachine.git";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
+		8534F11E460B2618995A2D66 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-InMobi" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/appodeal/Appodeal-Swift-Package-InMobi.git";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
+		E1F71F587504C22994AC5422 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-UnityAds" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/appodeal/Appodeal-Swift-Package-UnityAds.git";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
+		774CCB23ADAD25D497281905 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-AppLovin" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/appodeal/Appodeal-Swift-Package-AppLovin.git";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
+		ED3298BDE4F753AD9886F4CF /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/GoogleSignIn-iOS";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 7.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4D75DA279E900A1D86BAD9E3 /* AppodealSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E5094E8390F12D467593D4AE /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package" */;
+			productName = AppodealSDK;
+		};
+		AB92F9A884B13032CBF7B833 /* AppodealBidMachineAdapter */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 91386A04BBCB3C84C7145522 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-BidMachine" */;
+			productName = AppodealBidMachineAdapter;
+		};
+		AD4147AA14F3DCB05F50F6F1 /* AppodealInMobiAdapter */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8534F11E460B2618995A2D66 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-InMobi" */;
+			productName = AppodealInMobiAdapter;
+		};
+		B1A290DCDD75F8E9D935696A /* AppodealUnityAdapter */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E1F71F587504C22994AC5422 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-UnityAds" */;
+			productName = AppodealUnityAdapter;
+		};
+		558A77F8F90308CBF5DFE85F /* AppodealAppLovinAdapter */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 774CCB23ADAD25D497281905 /* XCRemoteSwiftPackageReference "Appodeal-Swift-Package-AppLovin" */;
+			productName = AppodealAppLovinAdapter;
+		};
+		B4B30C052F33B3667B632B54 /* GoogleSignIn */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = ED3298BDE4F753AD9886F4CF /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignIn;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		8842C835FE8025DDB8A5BFEB /* Debug */ = {
@@ -314,3 +444,4 @@
 	};
 	rootObject = 7EDCA00A20E4A265D9C8CA99 /* Project object */;
 }
+
