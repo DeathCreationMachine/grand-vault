@@ -5,13 +5,19 @@
 // the guard rails are a 2 MB payload cap and a ~30/day/IP rate limit.
 // POST /claim records the first-ever claim of a make+model ("World First")
 // in D1; exactly one claim per normalized make+model ever returns true.
+// Optional accounts (Apple / Google / email, same contract as the One
+// Country Left backend) plus garage backup/sync live under /auth/* and
+// /sync/garage; guest scanning needs no account.
 // See backend/README.md for the full contract.
 
 export const MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB request cap -> 413
 const MAX_CLAIM_BODY_BYTES = 4 * 1024; // /claim JSON is tiny -> 413
+const MAX_GARAGE_BODY_BYTES = 2 * 1024 * 1024; // /sync/garage cap -> 413
 const DEFAULT_RATE_LIMIT_PER_DAY = 30; // /identify, per IP per UTC day -> 429
 const DEFAULT_CLAIM_RATE_LIMIT_PER_DAY = 60; // /claim, per IP per UTC day
+const DEFAULT_AUTH_RATE_LIMIT_PER_DAY = 60; // credential attempts / IP / day
+const DEFAULT_SYNC_RATE_LIMIT_PER_DAY = 300; // garage uploads / IP / day
 
 // The app's fixed category list. Anything the model says is mapped onto
 // one of these server-side; unknown -> "Other".
@@ -54,6 +60,8 @@ function json(body, status = 200) {
     status,
     headers: {
       "content-type": "application/json",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
       "access-control-allow-origin": "*",
     },
   });
@@ -71,6 +79,54 @@ async function sha256Hex(text) {
   return [...new Uint8Array(digest)]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+}
+
+/**
+ * Read a request body with a hard byte cap, streaming so an oversized or
+ * chunked (no content-length) body is rejected without buffering it all.
+ * Returns a Uint8Array, or null when the body is over the cap.
+ */
+async function readBytesCapped(request, maxBytes) {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) return null;
+  if (!request.body || typeof request.body.getReader !== "function") {
+    const body = new Uint8Array(await request.arrayBuffer());
+    return body.length > maxBytes ? null : body;
+  }
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > maxBytes) {
+      try { await reader.cancel(); } catch { /* already closed */ }
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return body;
+}
+
+/** Capped JSON body: {body} | {tooLarge:true} | {invalid:true}. */
+async function readJsonBody(request, maxBytes) {
+  const bytes = await readBytesCapped(request, maxBytes);
+  if (bytes === null) return { tooLarge: true };
+  try {
+    const body = JSON.parse(new TextDecoder().decode(bytes) || "{}");
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      return { invalid: true };
+    return { body };
+  } catch {
+    return { invalid: true };
+  }
 }
 
 function bytesToBase64(bytes) {
@@ -156,9 +212,13 @@ function toNumber(value) {
   return NaN;
 }
 
+function maxModelYear() {
+  return new Date().getUTCFullYear() + 1; // next model year, never stale
+}
+
 function cleanYear(value) {
   const n = Math.round(toNumber(value));
-  return Number.isFinite(n) && n >= 1950 && n <= 2027 ? n : null;
+  return Number.isFinite(n) && n >= 1950 && n <= maxModelYear() ? n : null;
 }
 
 /** Validate/clamp every model field into the exact response contract. */
@@ -177,7 +237,7 @@ export function sanitize(raw) {
   if (!yearRange && yearEstimate !== null) {
     yearRange = [
       Math.max(1950, yearEstimate - 2),
-      Math.min(2027, yearEstimate + 2),
+      Math.min(maxModelYear(), yearEstimate + 2),
     ];
   }
 
@@ -225,9 +285,10 @@ async function rateLimited(request, env, ctx, options = {}) {
   try {
     const cache = globalThis.caches && globalThis.caches.default;
     if (!cache) return false;
-    const ip =
-      request.headers.get("cf-connecting-ip") ||
-      (request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
+    // Only cf-connecting-ip is trustworthy (Cloudflare sets it and strips
+    // spoofed copies); x-forwarded-for is client-controlled, so trusting
+    // it would let anyone mint a fresh rate-limit bucket per request.
+    const ip = request.headers.get("cf-connecting-ip") || "unknown";
     const day = new Date().toISOString().slice(0, 10); // UTC date
     // /identify keeps its original key shape; other buckets (e.g. /claim)
     // get their own counter so the quotas don't eat each other.
@@ -300,12 +361,8 @@ async function runModel(env, mime, base64) {
 // ---------------------------------------------------------------- routes ---
 
 async function identify(request, env, ctx) {
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES)
-    return error("payload_too_large", 413);
-
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length > MAX_BODY_BYTES) return error("payload_too_large", 413);
+  const body = await readBytesCapped(request, MAX_BODY_BYTES);
+  if (body === null) return error("payload_too_large", 413);
   if (body.length === 0) return error("bad_input", 400);
 
   const contentType = (request.headers.get("content-type") || "").toLowerCase();
@@ -370,29 +427,20 @@ export function normalizeClaimPart(value) {
 }
 
 async function claim(request, env, ctx) {
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_CLAIM_BODY_BYTES)
-    return error("payload_too_large", 413);
-
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length > MAX_CLAIM_BODY_BYTES)
-    return error("payload_too_large", 413);
-
-  let payload;
-  try {
-    payload = JSON.parse(new TextDecoder().decode(body));
-  } catch {
-    return error("bad_input", 400);
-  }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload))
-    return error("bad_input", 400);
+  const { body: payload, invalid, tooLarge } =
+    await readJsonBody(request, MAX_CLAIM_BODY_BYTES);
+  if (tooLarge) return error("payload_too_large", 413);
+  if (invalid) return error("bad_input", 400);
 
   const { make, model, device_id: deviceId } = payload;
+  const hasControlChars = (s) => /[\u0000-\u001f\u007f]/.test(s);
   if (
     typeof make !== "string" || !make.trim() || make.trim().length > 80 ||
+    hasControlChars(make) ||
     typeof model !== "string" || !model.trim() || model.trim().length > 80 ||
+    hasControlChars(model) ||
     typeof deviceId !== "string" || !deviceId.trim() ||
-    deviceId.trim().length > 128
+    deviceId.trim().length > 128 || hasControlChars(deviceId)
   )
     return error("bad_input", 400);
 
@@ -414,10 +462,16 @@ async function claim(request, env, ctx) {
   // including the same device re-claiming — inserts nothing (changes=0).
   let result;
   try {
+    // Store only a hash of the device id: the registry never needs the raw
+    // id back, so there is no reason to keep it. (Rows claimed before this
+    // change still hold the raw id; nothing reads the column.)
+    const deviceHash = await sha256Hex(
+      "grand-vault:claim-device:" + deviceId.trim()
+    );
     result = await env.DB.prepare(
       "INSERT OR IGNORE INTO claims (make_model, device_id, claimed_at) VALUES (?, ?, ?)"
     )
-      .bind(`${normMake}|${normModel}`, deviceId.trim(), new Date().toISOString())
+      .bind(`${normMake}|${normModel}`, deviceHash, new Date().toISOString())
       .run();
   } catch {
     return error("claim_unavailable", 503);
@@ -426,37 +480,755 @@ async function claim(request, env, ctx) {
   return json({ world_first: inserted, make: normMake, model: normModel });
 }
 
+// ------------------------------------------------------------------ auth ---
+// Optional accounts, mirroring the One Country Left backend contract so the
+// iOS AuthManager is shared: displayName carries the Grand Vault alias
+// (an `alias` field is accepted too), signing in links the device, and
+// responses are {ok:true, token?, user:{...}}.
+//
+// Providers: Sign in with Apple (identity token verified against Apple
+// JWKS, audience = bundle id), Google (ID token verified against Google
+// JWKS, audience from GOOGLE_CLIENT_IDS / GOOGLE_CLIENT_ID vars), and
+// email+password (PBKDF2-HMAC-SHA256 via WebCrypto, per-user salt, never
+// plaintext). Sessions are random bearer tokens; only a SHA-256 hash is
+// stored. Garage sync stores one JSON backup blob per user.
+
+const APPLE_ISSUER = "https://appleid.apple.com";
+const APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys";
+const APPLE_AUDIENCE = "com.abdulrahman.grandvault"; // bundle id
+const GOOGLE_ISSUERS = ["https://accounts.google.com", "accounts.google.com"];
+const GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
+const DAY_MS = 86400000;
+const SESSION_TTL_MS = 90 * DAY_MS;
+const PBKDF2_ITERATIONS = 100000;
+const AUTH_MAX_BODY_BYTES = 16384; // identity tokens exceed the claim cap
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const UUID_RE =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+const AUTH_TABLES_SQL = [
+  `CREATE TABLE IF NOT EXISTS users (
+     id TEXT PRIMARY KEY,
+     email TEXT,
+     display_name TEXT,
+     password_hash TEXT,
+     password_salt TEXT,
+     password_iterations INTEGER,
+     apple_sub TEXT,
+     google_sub TEXT,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email
+     ON users (email) WHERE email IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_apple_sub
+     ON users (apple_sub) WHERE apple_sub IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub
+     ON users (google_sub) WHERE google_sub IS NOT NULL`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+     token_hash TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     device_hash TEXT,
+     created_at INTEGER NOT NULL,
+     expires_at INTEGER NOT NULL,
+     last_seen INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id)`,
+  `CREATE TABLE IF NOT EXISTS user_devices (
+     device_hash TEXT PRIMARY KEY,
+     user_id TEXT NOT NULL,
+     linked_at INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_user_devices_user ON user_devices (user_id)`,
+  `CREATE TABLE IF NOT EXISTS garage_backups (
+     user_id TEXT PRIMARY KEY,
+     garage_json TEXT NOT NULL,
+     alias TEXT,
+     garage_value REAL NOT NULL DEFAULT 0,
+     scan_count INTEGER NOT NULL DEFAULT 0,
+     updated_at INTEGER NOT NULL
+   )`,
+];
+
+const authTablesReadyFor = new WeakSet();
+/** Idempotent; also shipped as migrations/0002_accounts_sync.sql. Safe to
+ *  run lazily so a deploy that forgets the migration still works. */
+async function ensureAuthTables(env) {
+  if (authTablesReadyFor.has(env.DB)) return;
+  for (const sql of AUTH_TABLES_SQL) {
+    await env.DB.prepare(sql).run();
+  }
+  authTablesReadyFor.add(env.DB);
+}
+
+function dbReady(env) {
+  return Boolean(env.DB && typeof env.DB.prepare === "function");
+}
+
+/** Optional secret salt for device/session hashes. Tokens and device ids
+ *  are high-entropy, so hashing is safe without it; setting DEVICE_SALT
+ *  (wrangler secret put DEVICE_SALT) adds defence in depth. Changing it
+ *  invalidates existing sessions and device links. */
+function hashNamespace(env) {
+  return String(env.DEVICE_SALT || "grand-vault");
+}
+
+async function deviceHash(env, device) {
+  return sha256Hex(hashNamespace(env) + ":device:" + device.toLowerCase());
+}
+
+async function sessionTokenHash(env, token) {
+  return sha256Hex(hashNamespace(env) + ":session:" + token);
+}
+
+function base64UrlEncode(bytes) {
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlDecode(text) {
+  const padded = text.replace(/-/g, "+").replace(/_/g, "/")
+    .padEnd(Math.ceil(text.length / 4) * 4, "=");
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
+function randomToken() {
+  return base64UrlEncode(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+const jwksCache = new Map(); // url -> {keys, fetchedAt}
+async function fetchJwks(url) {
+  const cached = jwksCache.get(url);
+  if (cached && Date.now() - cached.fetchedAt < 3600000) return cached.keys;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("jwks_fetch_failed");
+  const body = await res.json();
+  const keys = Array.isArray(body.keys) ? body.keys : [];
+  jwksCache.set(url, { keys, fetchedAt: Date.now() });
+  return keys;
+}
+
+/** Verify an RS256 JWT against a JWKS endpoint. Returns claims or null. */
+async function verifyJwt(token, { jwksUrl, issuers, audiences, now }) {
+  if (typeof token !== "string" || token.length > 8192) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  let header, claims;
+  try {
+    header = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
+    claims = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[1])));
+  } catch {
+    return null;
+  }
+  if (header.alg !== "RS256" || typeof header.kid !== "string") return null;
+  if (!issuers.includes(claims.iss)) return null;
+  const auds = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (!auds.some((a) => audiences.includes(a))) return null;
+  const nowSec = Math.floor(now / 1000);
+  if (typeof claims.exp !== "number" || claims.exp <= nowSec) return null;
+  if (typeof claims.nbf === "number" && claims.nbf > nowSec + 60) return null;
+  if (typeof claims.sub !== "string" || !claims.sub) return null;
+
+  let keys;
+  try {
+    keys = await fetchJwks(jwksUrl);
+  } catch {
+    return null;
+  }
+  let jwk = keys.find((k) => k.kid === header.kid && k.kty === "RSA");
+  if (!jwk) {
+    jwksCache.delete(jwksUrl); // key rotation: refetch once
+    try {
+      keys = await fetchJwks(jwksUrl);
+    } catch {
+      return null;
+    }
+    jwk = keys.find((k) => k.kid === header.kid && k.kty === "RSA");
+  }
+  if (!jwk) return null;
+  try {
+    const key = await crypto.subtle.importKey(
+      "jwk",
+      { kty: "RSA", n: jwk.n, e: jwk.e, alg: "RS256", ext: true },
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    const valid = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      key,
+      base64UrlDecode(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1])
+    );
+    return valid ? claims : null;
+  } catch {
+    return null;
+  }
+}
+
+async function hashPassword(password, saltBytes, iterations) {
+  const material = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: saltBytes, iterations },
+    material,
+    256
+  );
+  return base64UrlEncode(new Uint8Array(bits));
+}
+
+function timingSafeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length)
+    return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function publicUser(env, userId) {
+  const user = await env.DB
+    .prepare(
+      `SELECT id, email, display_name, password_hash, apple_sub, google_sub,
+              created_at FROM users WHERE id = ?`
+    )
+    .bind(userId)
+    .first();
+  if (!user) return null;
+  const providers = [];
+  if (user.password_hash) providers.push("email");
+  if (user.apple_sub) providers.push("apple");
+  if (user.google_sub) providers.push("google");
+  const devices = await env.DB
+    .prepare("SELECT COUNT(*) AS n FROM user_devices WHERE user_id = ?")
+    .bind(userId)
+    .first();
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.display_name,
+    providers,
+    linkedDevices: devices ? devices.n : 0,
+    createdAt: new Date(user.created_at).toISOString(),
+  };
+}
+
+async function linkDevice(env, userId, device, now) {
+  if (typeof device !== "string" || !UUID_RE.test(device)) return false;
+  const hash = await deviceHash(env, device);
+  await env.DB
+    .prepare(
+      `INSERT INTO user_devices (device_hash, user_id, linked_at) VALUES (?, ?, ?)
+       ON CONFLICT(device_hash) DO UPDATE SET
+         user_id = excluded.user_id, linked_at = excluded.linked_at`
+    )
+    .bind(hash, userId, now)
+    .run();
+  return true;
+}
+
+async function createSession(env, userId, device, now) {
+  const token = randomToken();
+  const hash =
+    typeof device === "string" && UUID_RE.test(device)
+      ? await deviceHash(env, device)
+      : null;
+  await env.DB
+    .prepare(
+      `INSERT INTO sessions
+         (token_hash, user_id, device_hash, created_at, expires_at, last_seen)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .bind(await sessionTokenHash(env, token), userId, hash, now,
+          now + SESSION_TTL_MS, now)
+    .run();
+  if (device) await linkDevice(env, userId, device, now);
+  return token;
+}
+
+async function authSuccess(env, userId, device, now) {
+  const token = await createSession(env, userId, device, now);
+  return json({
+    ok: true,
+    token,
+    expiresAt: new Date(now + SESSION_TTL_MS).toISOString(),
+    user: await publicUser(env, userId),
+  });
+}
+
+function bearerToken(request) {
+  const match = /^Bearer\s+(.+)$/i.exec(
+    (request.headers.get("authorization") || "").trim()
+  );
+  return match ? match[1].trim() : null;
+}
+
+/** Resolve Authorization: Bearer <token> to a user id, or null. */
+async function sessionUserId(request, env, now) {
+  const token = bearerToken(request);
+  if (!token || !dbReady(env)) return null;
+  await ensureAuthTables(env);
+  const tokenHash = await sessionTokenHash(env, token);
+  const row = await env.DB
+    .prepare("SELECT user_id, expires_at FROM sessions WHERE token_hash = ?")
+    .bind(tokenHash)
+    .first();
+  if (!row) return null;
+  if (row.expires_at <= now) {
+    await env.DB
+      .prepare("DELETE FROM sessions WHERE token_hash = ?")
+      .bind(tokenHash)
+      .run()
+      .catch(() => {});
+    return null;
+  }
+  return row.user_id;
+}
+
+/** displayName carries the alias; `alias` is accepted as a synonym. */
+function cleanDisplayName(body) {
+  const value =
+    body && typeof body.displayName === "string" ? body.displayName
+    : body && typeof body.alias === "string" ? body.alias
+    : null;
+  if (value === null) return null;
+  const trimmed = value.trim().replace(/\s+/g, " ").slice(0, 80);
+  return trimmed || null;
+}
+
+async function readAuthBody(request) {
+  const { body, invalid, tooLarge } =
+    await readJsonBody(request, AUTH_MAX_BODY_BYTES);
+  if (tooLarge) return { response: error("payload_too_large", 413) };
+  if (invalid) return { response: error("invalid_json", 400) };
+  return { body };
+}
+
+/** Credential-attempt rate limit: same Cache API counter pattern (and
+ *  approximate semantics) as /identify, in its own bucket. */
+async function authRateLimited(request, env, ctx) {
+  const limit =
+    Number(env.AUTH_RATE_LIMIT_PER_DAY) || DEFAULT_AUTH_RATE_LIMIT_PER_DAY;
+  return rateLimited(request, env, ctx, { limit, bucket: "auth" });
+}
+async function findOrCreateProviderUser(env, provider, claims, displayName, now) {
+  const subColumn = provider === "apple" ? "apple_sub" : "google_sub";
+  const existing = await env.DB
+    .prepare(`SELECT id FROM users WHERE ${subColumn} = ?`)
+    .bind(claims.sub)
+    .first();
+  if (existing) {
+    if (displayName) {
+      await env.DB
+        .prepare(
+          "UPDATE users SET display_name = COALESCE(display_name, ?), updated_at = ? WHERE id = ?"
+        )
+        .bind(displayName, now, existing.id)
+        .run();
+    }
+    return existing.id;
+  }
+  const email =
+    typeof claims.email === "string" && EMAIL_RE.test(claims.email.trim())
+      ? claims.email.trim().toLowerCase()
+      : null;
+  const emailVerified =
+    claims.email_verified === true || claims.email_verified === "true";
+  // Same verified email as an existing account: attach this provider to it
+  // instead of creating a duplicate account. An unverified email never
+  // links (and is not stored if it would collide with an existing user).
+  if (email && emailVerified) {
+    const byEmail = await env.DB
+      .prepare("SELECT id FROM users WHERE email = ?")
+      .bind(email)
+      .first();
+    if (byEmail) {
+      await env.DB
+        .prepare(
+          `UPDATE users SET ${subColumn} = ?, updated_at = ?
+            WHERE id = ? AND ${subColumn} IS NULL`
+        )
+        .bind(claims.sub, now, byEmail.id)
+        .run();
+      const linked = await env.DB
+        .prepare(`SELECT id FROM users WHERE ${subColumn} = ?`)
+        .bind(claims.sub)
+        .first();
+      if (linked) return linked.id;
+      // That account already has a different subject for this provider:
+      // fall through and create a separate account without the email.
+    }
+  }
+  let storeEmail = email;
+  if (storeEmail && !emailVerified) {
+    const clash = await env.DB
+      .prepare("SELECT id FROM users WHERE email = ?")
+      .bind(storeEmail)
+      .first();
+    if (clash) storeEmail = null;
+  }
+  const userId = crypto.randomUUID();
+  try {
+    await env.DB
+      .prepare(
+        `INSERT INTO users (id, email, display_name, ${subColumn}, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .bind(userId, storeEmail, displayName || null, claims.sub, now, now)
+      .run();
+  } catch {
+    // Lost a race with a concurrent first sign-in: use the winner's row.
+    const winner = await env.DB
+      .prepare(`SELECT id FROM users WHERE ${subColumn} = ?`)
+      .bind(claims.sub)
+      .first();
+    if (winner) return winner.id;
+    throw new Error("provider_user_create_failed");
+  }
+  return userId;
+}
+
+async function handleAuthApple(request, env, ctx, now) {
+  if (await authRateLimited(request, env, ctx))
+    return error("rate_limited", 429);
+  const { body, response } = await readAuthBody(request);
+  if (response) return response;
+  if (!dbReady(env)) return error("auth_unavailable", 503);
+  await ensureAuthTables(env);
+  const claims = await verifyJwt(body.identityToken ?? body.identity_token, {
+    jwksUrl: env.APPLE_JWKS_URL || APPLE_JWKS_URL,
+    issuers: [APPLE_ISSUER],
+    audiences: [env.APPLE_AUDIENCE || APPLE_AUDIENCE],
+    now,
+  });
+  if (!claims) return error("invalid_apple_token", 401);
+  const userId = await findOrCreateProviderUser(
+    env, "apple", claims, cleanDisplayName(body), now
+  );
+  return authSuccess(env, userId, body.device, now);
+}
+
+function googleAudiences(env) {
+  return String(env.GOOGLE_CLIENT_IDS || env.GOOGLE_CLIENT_ID || "")
+    .split(",").map((s) => s.trim()).filter(Boolean)
+    .filter((s) => !s.startsWith("TODO"));
+}
+
+async function handleAuthGoogle(request, env, ctx, now) {
+  if (await authRateLimited(request, env, ctx))
+    return error("rate_limited", 429);
+  const { body, response } = await readAuthBody(request);
+  if (response) return response;
+  const audiences = googleAudiences(env);
+  if (audiences.length === 0) return error("google_not_configured", 503);
+  if (!dbReady(env)) return error("auth_unavailable", 503);
+  await ensureAuthTables(env);
+  const claims = await verifyJwt(body.idToken ?? body.id_token, {
+    jwksUrl: env.GOOGLE_JWKS_URL || GOOGLE_JWKS_URL,
+    issuers: GOOGLE_ISSUERS,
+    audiences,
+    now,
+  });
+  if (!claims) return error("invalid_google_token", 401);
+  const displayName =
+    cleanDisplayName(body) ||
+    (typeof claims.name === "string" ? claims.name.trim().slice(0, 80) || null : null);
+  const userId = await findOrCreateProviderUser(
+    env, "google", claims, displayName, now
+  );
+  return authSuccess(env, userId, body.device, now);
+}
+
+function validCredentials(body) {
+  const email =
+    typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!EMAIL_RE.test(email) || email.length > 254) return null;
+  if (password.length < 8 || password.length > 200) return null;
+  return { email, password };
+}
+
+async function handleEmailRegister(request, env, ctx, now) {
+  if (await authRateLimited(request, env, ctx))
+    return error("rate_limited", 429);
+  const { body, response } = await readAuthBody(request);
+  if (response) return response;
+  const creds = validCredentials(body);
+  if (!creds) return error("invalid_email_or_password", 400);
+  if (!dbReady(env)) return error("auth_unavailable", 503);
+  await ensureAuthTables(env);
+  const existing = await env.DB
+    .prepare("SELECT id FROM users WHERE email = ?")
+    .bind(creds.email)
+    .first();
+  if (existing) return error("email_already_registered", 409);
+  const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+  const passwordHash =
+    await hashPassword(creds.password, saltBytes, PBKDF2_ITERATIONS);
+  const userId = crypto.randomUUID();
+  try {
+    await env.DB
+      .prepare(
+        `INSERT INTO users
+           (id, email, display_name, password_hash, password_salt,
+            password_iterations, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(userId, creds.email, cleanDisplayName(body), passwordHash,
+            base64UrlEncode(saltBytes), PBKDF2_ITERATIONS, now, now)
+      .run();
+  } catch {
+    return error("email_already_registered", 409); // unique-index race
+  }
+  return authSuccess(env, userId, body.device, now);
+}
+
+async function handleEmailLogin(request, env, ctx, now) {
+  if (await authRateLimited(request, env, ctx))
+    return error("rate_limited", 429);
+  const { body, response } = await readAuthBody(request);
+  if (response) return response;
+  const creds = validCredentials(body);
+  if (!creds) return error("invalid_credentials", 401);
+  if (!dbReady(env)) return error("auth_unavailable", 503);
+  await ensureAuthTables(env);
+  const user = await env.DB
+    .prepare(
+      `SELECT id, password_hash, password_salt, password_iterations
+         FROM users WHERE email = ?`
+    )
+    .bind(creds.email)
+    .first();
+  // Always run PBKDF2 so unknown emails cost the same as wrong passwords.
+  const saltBytes = user && user.password_salt
+    ? base64UrlDecode(user.password_salt)
+    : new Uint8Array(16);
+  const iterations =
+    user && user.password_iterations ? user.password_iterations : PBKDF2_ITERATIONS;
+  const candidate = await hashPassword(creds.password, saltBytes, iterations);
+  if (!user || !user.password_hash ||
+      !timingSafeEqual(candidate, user.password_hash))
+    return error("invalid_credentials", 401);
+  return authSuccess(env, user.id, body.device, now);
+}
+
+async function handleAuthMe(request, env, now) {
+  const userId = await sessionUserId(request, env, now);
+  if (!userId) return error("unauthorized", 401);
+  const user = await publicUser(env, userId);
+  if (!user) return error("unauthorized", 401);
+  return json({ ok: true, user });
+}
+
+async function handleLinkDevice(request, env, now) {
+  const userId = await sessionUserId(request, env, now);
+  if (!userId) return error("unauthorized", 401);
+  const { body, response } = await readAuthBody(request);
+  if (response) return response;
+  if (!(await linkDevice(env, userId, body.device, now)))
+    return error("invalid_device", 400);
+  return json({ ok: true, user: await publicUser(env, userId) });
+}
+
+async function handleAuthLogout(request, env) {
+  const token = bearerToken(request);
+  if (token && dbReady(env)) {
+    await ensureAuthTables(env);
+    await env.DB
+      .prepare("DELETE FROM sessions WHERE token_hash = ?")
+      .bind(await sessionTokenHash(env, token))
+      .run();
+  }
+  return json({ ok: true });
+}
+
+/** Apple requires in-app account deletion. Removes the user, every
+ *  session, device links and the garage backup. World First claims are a
+ *  global registry keyed by hashed device id and are not rewritten. */
+async function handleDeleteAccount(request, env, ctx, now) {
+  if (await authRateLimited(request, env, ctx))
+    return error("rate_limited", 429);
+  const userId = await sessionUserId(request, env, now);
+  if (!userId) return error("unauthorized", 401);
+  await env.DB.prepare("DELETE FROM garage_backups WHERE user_id = ?")
+    .bind(userId).run();
+  await env.DB.prepare("DELETE FROM user_devices WHERE user_id = ?")
+    .bind(userId).run();
+  await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?")
+    .bind(userId).run();
+  await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
+  return json({ ok: true, deleted: true });
+}
+
+// ------------------------------------------------------------------ sync ---
+
+function cleanGarageMeta(body, garage) {
+  const rawValue = body.garage_value ?? body.garageValue;
+  const rawCount = body.scan_count ?? body.scanCount;
+  let garageValue = 0;
+  let scanCount = Array.isArray(garage) ? garage.length : 0;
+  if (rawValue !== undefined) {
+    if (typeof rawValue !== "number" || !Number.isFinite(rawValue) ||
+        rawValue < 0 || rawValue > 1e12)
+      return null;
+    garageValue = rawValue;
+  }
+  if (rawCount !== undefined) {
+    if (typeof rawCount !== "number" || !Number.isInteger(rawCount) ||
+        rawCount < 0 || rawCount > 1_000_000)
+      return null;
+    scanCount = rawCount;
+  }
+  return { garageValue, scanCount };
+}
+
+async function handleGaragePut(request, env, ctx, now) {
+  const userId = await sessionUserId(request, env, now);
+  if (!userId) return error("unauthorized", 401);
+  const limit =
+    Number(env.SYNC_RATE_LIMIT_PER_DAY) || DEFAULT_SYNC_RATE_LIMIT_PER_DAY;
+  if (await rateLimited(request, env, ctx, { limit, bucket: "sync" }))
+    return error("rate_limited", 429);
+  const { body, invalid, tooLarge } =
+    await readJsonBody(request, MAX_GARAGE_BODY_BYTES);
+  if (tooLarge) return error("payload_too_large", 413);
+  if (invalid) return error("invalid_json", 400);
+  const garage = body.garage;
+  if (garage === undefined || garage === null ||
+      (typeof garage !== "object"))
+    return error("bad_input", 400);
+  const meta = cleanGarageMeta(body, garage);
+  if (!meta) return error("bad_input", 400);
+  const alias = cleanDisplayName(body);
+  await env.DB
+    .prepare(
+      `INSERT INTO garage_backups
+         (user_id, garage_json, alias, garage_value, scan_count, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         garage_json = excluded.garage_json,
+         alias = COALESCE(excluded.alias, garage_backups.alias),
+         garage_value = excluded.garage_value,
+         scan_count = excluded.scan_count,
+         updated_at = excluded.updated_at`
+    )
+    .bind(userId, JSON.stringify(garage), alias,
+          meta.garageValue, meta.scanCount, now)
+    .run();
+  if (alias) {
+    await env.DB
+      .prepare("UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?")
+      .bind(alias, now, userId)
+      .run();
+  }
+  return json({
+    ok: true,
+    alias,
+    garage_value: meta.garageValue,
+    garageValue: meta.garageValue,
+    scan_count: meta.scanCount,
+    scanCount: meta.scanCount,
+    updated_at: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+  });
+}
+
+async function handleGarageGet(request, env, now) {
+  const userId = await sessionUserId(request, env, now);
+  if (!userId) return error("unauthorized", 401);
+  const row = await env.DB
+    .prepare(
+      `SELECT garage_json, alias, garage_value, scan_count, updated_at
+         FROM garage_backups WHERE user_id = ?`
+    )
+    .bind(userId)
+    .first();
+  if (!row) {
+    return json({
+      ok: true, garage: null, alias: null, displayName: null,
+      garage_value: 0, garageValue: 0, scan_count: 0, scanCount: 0,
+      updated_at: null, updatedAt: null,
+    });
+  }
+  let garage = null;
+  try { garage = JSON.parse(row.garage_json); } catch { garage = null; }
+  const updatedAt = new Date(row.updated_at).toISOString();
+  return json({
+    ok: true,
+    garage,
+    alias: row.alias,
+    displayName: row.alias,
+    garage_value: row.garage_value,
+    garageValue: row.garage_value,
+    scan_count: row.scan_count,
+    scanCount: row.scan_count,
+    updated_at: updatedAt,
+    updatedAt,
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+    const now = Date.now();
+    const method = request.method;
 
-    if (request.method === "OPTIONS") {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "access-control-allow-origin": "*",
-          "access-control-allow-methods": "GET, POST, OPTIONS",
-          "access-control-allow-headers": "content-type",
-          "access-control-max-age": "86400",
+    try {
+      if (method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "access-control-allow-origin": "*",
+            "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
+            "access-control-allow-headers": "content-type, authorization",
+            "access-control-max-age": "86400",
+          },
+        });
+      }
+
+      // Known routes: wrong method is 405, unknown path is 404.
+      const routes = {
+        "/health": { GET: () =>
+          json({ ok: true, service: "grand-vault-api", ai_model: MODEL }) },
+        "/identify": { POST: () => identify(request, env, ctx) },
+        "/claim": { POST: () => claim(request, env, ctx) },
+        "/auth/email/register": {
+          POST: () => handleEmailRegister(request, env, ctx, now) },
+        "/auth/email/login": {
+          POST: () => handleEmailLogin(request, env, ctx, now) },
+        "/auth/apple": { POST: () => handleAuthApple(request, env, ctx, now) },
+        "/auth/google": {
+          POST: () => handleAuthGoogle(request, env, ctx, now) },
+        "/auth/logout": { POST: () => handleAuthLogout(request, env) },
+        "/auth/link-device": {
+          POST: () => handleLinkDevice(request, env, now) },
+        "/auth/me": {
+          GET: () => handleAuthMe(request, env, now),
+          DELETE: () => handleDeleteAccount(request, env, ctx, now),
         },
-      });
-    }
+        // Aliases for the same account-deletion handler.
+        "/auth/account": {
+          DELETE: () => handleDeleteAccount(request, env, ctx, now) },
+        "/auth/delete": {
+          POST: () => handleDeleteAccount(request, env, ctx, now) },
+        "/sync/garage": {
+          PUT: () => handleGaragePut(request, env, ctx, now),
+          GET: () => handleGarageGet(request, env, now),
+        },
+      };
 
-    if (url.pathname === "/health") {
-      if (request.method !== "GET") return error("method_not_allowed", 405);
-      return json({ ok: true, service: "grand-vault-api", ai_model: MODEL });
+      const route = routes[path];
+      if (!route) return error("not_found", 404);
+      const handler = route[method];
+      if (!handler) return error("method_not_allowed", 405);
+      return await handler();
+    } catch (err) {
+      // Never leak internals: log server-side, answer with a bare code.
+      console.error("worker error", err && err.stack ? err.stack : err);
+      return error("internal", 500);
     }
-
-    if (url.pathname === "/identify") {
-      if (request.method !== "POST") return error("method_not_allowed", 405);
-      return identify(request, env, ctx);
-    }
-
-    if (url.pathname === "/claim") {
-      if (request.method !== "POST") return error("method_not_allowed", 405);
-      return claim(request, env, ctx);
-    }
-
-    return error("not_found", 404);
   },
 };
