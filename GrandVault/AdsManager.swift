@@ -74,7 +74,7 @@ final class AdsManager: NSObject, ObservableObject {
                 #endif
                 // Stop once usable (or after 60s): a forever timer
                 // publishing changes re-renders observers endlessly.
-                if (self.isInitialized && self.bannerReady) || elapsed >= 60 {
+                if (self.isInitialized && self.bannerReady) || elapsed >= 180 {
                     self.readinessTimer?.invalidate()
                     self.readinessTimer = nil
                 }
@@ -92,6 +92,11 @@ final class AdsManager: NSObject, ObservableObject {
     // MARK: Banner (Garage / Leaderboard bottom; slot reserves 50pt)
 
     func showBannerIfNeeded() {
+        // If the banner wasn't ready during the first polling window,
+        // restart polling so a later fill still gets shown.
+        if adsEnabled, isStarted, !bannerReady, readinessTimer == nil {
+            startReadinessPolling()
+        }
         guard adsEnabled, isInitialized, bannerReady, !bannerVisible,
               let root = rootViewController else { return }
         #if canImport(Appodeal)
@@ -153,6 +158,9 @@ struct AdBannerSlot: View {
                 .frame(maxWidth: .infinity)
                 .background(Theme.barBg)
                 .onAppear { ads.showBannerIfNeeded() }
+                .onChange(of: ads.bannerReady) { _, ready in
+                    if ready { ads.showBannerIfNeeded() }
+                }
                 .onDisappear { ads.hideBanner() }
         }
     }
