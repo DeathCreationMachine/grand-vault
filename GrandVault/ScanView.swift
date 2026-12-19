@@ -1,5 +1,4 @@
 import SwiftUI
-import PhotosUI
 import AVFoundation
 
 enum ScannerSheet: String, Identifiable {
@@ -7,10 +6,12 @@ enum ScannerSheet: String, Identifiable {
     var id: String { rawValue }
 }
 
-/// Scanner tab: full-bleed camera/photo over the top of the
+/// Scanner tab: full-bleed camera over the top of the
 /// screen, dark navy control bar below with a smaller hold-to-scan
 /// button low in thumb reach above the tab bar, HUD result card
-/// with a connector dot on the photo.
+/// with a connector dot on the photo. Camera only — no
+/// photo-library or demo scans, so every scan is a vehicle in
+/// front of you.
 struct ScanView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var ads: AdsManager
@@ -29,8 +30,6 @@ struct ScanView: View {
     @State private var alert: ScannerAlert?
     @State private var holdTask: Task<Void, Never>?
     @State private var lastTick = 0
-    @State private var demoIndex = 0
-    @State private var photoItem: PhotosPickerItem?
     @State private var showCorrection = false
     @State private var frozenImage: UIImage?
     @State private var holdConsumed = false
@@ -129,7 +128,7 @@ struct ScanView: View {
             case .cameraUnavailable:
                 return Alert(
                     title: Text("Camera unavailable"),
-                    message: Text("Grand Vault needs camera access to scan real vehicles. Allow camera access in Settings, or use a photo or the demo scan instead."),
+                    message: Text("Grand Vault needs camera access to scan real vehicles. Allow camera access in Settings to scan."),
                     dismissButton: .default(Text("OK")))
             case .rejected(let reason):
                 return Alert(title: Text("Not a real vehicle"),
@@ -143,16 +142,6 @@ struct ScanView: View {
                 return Alert(title: Text("Scan failed"),
                              message: Text(message),
                              dismissButton: .default(Text("OK")))
-            }
-        }
-        .onChange(of: photoItem) { _, item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let image = UIImage(data: data) {
-                    await identify(image: image, isDemo: false, bundledName: nil)
-                }
-                photoItem = nil
             }
         }
     }
@@ -182,7 +171,7 @@ struct ScanView: View {
                         Text("Camera unavailable")
                             .font(Theme.display(19, .heavy))
                             .foregroundStyle(Theme.textPrimary)
-                        Text("Use a photo or the demo scan below")
+                        Text("Allow camera access in Settings to scan")
                             .font(Theme.font(14))
                             .foregroundStyle(Theme.textSecondary)
                     }
@@ -322,7 +311,7 @@ struct ScanView: View {
     }
 
     private var hintPill: some View {
-        Text(cameraUnavailable ? "Camera unavailable — Photo or Demo"
+        Text(cameraUnavailable ? "Camera unavailable"
                                : "Frame the whole vehicle")
             .font(Theme.font(13, .bold))
             .lineLimit(1)
@@ -477,7 +466,7 @@ struct ScanView: View {
                     .font(Theme.font(14, .bold))
                     .foregroundStyle(Theme.cyan)
                 Spacer()
-                Text(vehicle.category + (vehicle.isDemo ? " · Demo, does not count" : ""))
+                Text(vehicle.category)
                     .font(Theme.font(13, .bold))
                     .foregroundStyle(Theme.textMuted)
                 Button {
@@ -555,9 +544,7 @@ struct ScanView: View {
     }
 
     private func dismissResult() {
-        if case .result(let id) = phase,
-           let vehicle = store.garage.first(where: { $0.id == id }),
-           !vehicle.isDemo {
+        if case .result = phase {
             ads.resultDismissed()
         }
         withAnimation(Theme.easeOut(0.24)) {
@@ -570,46 +557,18 @@ struct ScanView: View {
     // MARK: Bottom control bar
 
     private func bottomBar(height: CGFloat, safeBottom: CGFloat) -> some View {
-        // Controls sit low, in thumb reach just above the tab bar:
-        // Photo and Demo flank a smaller 80pt hold-to-scan button.
+        // One control only, centred low in thumb reach just above
+        // the tab bar: the hold-to-scan button. No Photo/Demo
+        // shortcuts — scanning means a real vehicle in front of
+        // the camera.
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            HStack(alignment: .center) {
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    sideControl(systemName: "photo", label: "Photo")
-                }
-                Spacer()
-                scanButton
-                Spacer()
-                Button {
-                    Task { await demoScan() }
-                } label: {
-                    sideControl(systemName: "play.circle.fill", label: "Demo")
-                }
-                .buttonStyle(PressButtonStyle())
-            }
-            .padding(.horizontal, 28)
-            .padding(.bottom, Theme.tabClearance)
+            scanButton
+                .padding(.bottom, Theme.tabClearance)
         }
         .frame(height: height)
+        .frame(maxWidth: .infinity)
         .background(Theme.barBg)
-    }
-
-    private func sideControl(systemName: String, label: String) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: systemName)
-                .font(.system(size: 21, weight: .bold))
-                .foregroundStyle(Theme.textPrimary)
-                .frame(width: 54, height: 54)
-                .background(Circle().fill(Theme.card))
-                .overlay(Circle().stroke(Theme.hairline, lineWidth: 1.2))
-            Text(label)
-                .font(Theme.font(12, .bold))
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-        }
-        .frame(width: 72)
-        .contentShape(Rectangle())
     }
 
     private var scanProgress: Double? {
@@ -754,7 +713,7 @@ struct ScanView: View {
         camera.capturePhoto { image in
             Task { @MainActor in
                 if let image {
-                    await identify(image: image, isDemo: false, bundledName: nil)
+                    await identify(image: image)
                 } else {
                     phase = .idle
                     alert = .failed("The camera could not capture a photo. Try again.")
@@ -765,8 +724,7 @@ struct ScanView: View {
 
     // MARK: Identification
 
-    private func identify(image: UIImage, isDemo: Bool, bundledName: String?,
-                          preset: IdentificationResult? = nil) async {
+    private func identify(image: UIImage) async {
         frozenImage = image
         phase = .identifying(0)
         let progressTask = Task {
@@ -780,15 +738,8 @@ struct ScanView: View {
             }
         }
         do {
-            let result: IdentificationResult
-            if let preset {
-                try await Task.sleep(nanoseconds: 1_200_000_000)
-                result = preset
-            } else {
-                result = try await ScannerEngine.identify(image: image)
-            }
-            let added = await finish(result: result, image: image,
-                                     isDemo: isDemo, bundledName: bundledName)
+            let result = try await ScannerEngine.identify(image: image)
+            let added = await finish(result: result, image: image)
             progressTask.cancel()
             if added {
                 phase = .identifying(1)
@@ -823,8 +774,7 @@ struct ScanView: View {
     /// Build the vehicle, run the fair-play check, claim World
     /// First, record the streak day, compute the breakdown and add
     /// to the garage. Returns false when the scan was blocked.
-    private func finish(result: IdentificationResult, image: UIImage,
-                        isDemo: Bool, bundledName: String?) async -> Bool {
+    private func finish(result: IdentificationResult, image: UIImage) async -> Bool {
         // Bundled-catalog match supplies specs and the Vice match when
         // the identified vehicle is a Vice equivalent; otherwise the
         // specs are typical for the body category.
@@ -842,10 +792,8 @@ struct ScanView: View {
             zeroTo100: matched?.zeroTo100 ?? typical.zeroTo100,
             topSpeedKmh: matched?.topSpeedKmh ?? typical.topSpeedKmh,
             seats: matched?.seats ?? typical.seats,
-            bundledPhotoName: bundledName, isDemo: isDemo, confidence: result.confidence,
-            // Demo scans carry no hash, so they can never be blocked
-            // by (or trigger) the same-photo fair-play check.
-            photoHash: isDemo ? nil : PhotoHash.averageHash(of: image),
+            confidence: result.confidence,
+            photoHash: PhotoHash.averageHash(of: image),
             sourceNote: result.sourceNote)
         if let cooldown = store.duplicateCooldown(for: vehicle) {
             phase = .idle
@@ -855,26 +803,22 @@ struct ScanView: View {
             return false
         }
         // World First: real named cars only (not the offline
-        // estimate with an empty make, not demo scans). An
-        // unreachable backend simply means no row.
+        // estimate with an empty make). An unreachable backend
+        // simply means no row.
         var worldFirst = false
-        if !isDemo && !result.make.isEmpty {
+        if !result.make.isEmpty {
             if let claimed = await WorldFirstService.claim(
                 make: result.make, model: result.model, deviceID: store.deviceID) {
                 worldFirst = claimed
                 vehicle.claimedKey = vehicle.claimKey
             }
         }
-        // Demo scans never record a streak day or earn streak bonus:
-        // they are a preview, not progress.
-        let streakDays = isDemo ? 0 : store.recordScanDay()
+        let streakDays = store.recordScanDay()
         let breakdown = ScoreEngine.breakdown(
             base: vehicle.valueUSD, category: vehicle.category,
             isVice: vice != nil, worldFirst: worldFirst, streakDays: streakDays)
         ScoreEngine.apply(breakdown, streakDays: streakDays, to: &vehicle)
-        if bundledName == nil {
-            vehicle.photoFileName = store.savePhoto(image)
-        }
+        vehicle.photoFileName = store.savePhoto(image)
         store.add(vehicle)   // also evaluates Daily Bounties
         pendingResultID = vehicle.id
         return true
@@ -961,7 +905,7 @@ struct ScanView: View {
     private func finalizeCorrection(_ vehicle: ScannedVehicle) async {
         var updated = vehicle
         var worldFirst = (updated.worldFirstBonusUSD ?? 0) > 0
-        if !updated.isDemo && !updated.make.isEmpty
+        if !updated.make.isEmpty
             && updated.claimedKey != updated.claimKey {
             if let claimed = await WorldFirstService.claim(
                 make: updated.make, model: updated.model, deviceID: store.deviceID) {
@@ -981,31 +925,6 @@ struct ScanView: View {
         store.replace(updated)   // also re-evaluates Daily Bounties
     }
 
-    // MARK: Demo scan (bundled photos, clearly labelled)
-
-    private func demoScan() async {
-        let demos: [(asset: String, result: IdentificationResult)] = [
-            ("DemoSUV", IdentificationResult(
-                year: 2023, make: "Toyota", model: "Corolla Cross", trim: "LE",
-                category: "SUVs", colorName: "Silver", valueUSD: 26000,
-                confidence: 0.82, isRealVehicle: true,
-                sourceNote: "Demo scan with a bundled photo.")),
-            ("DemoSedan", IdentificationResult(
-                year: 2022, make: "Hyundai", model: "Sonata", trim: "SEL",
-                category: "Sedans", colorName: "Grey", valueUSD: 24000,
-                confidence: 0.78, isRealVehicle: true,
-                sourceNote: "Demo scan with a bundled photo.")),
-            ("HeroSports", IdentificationResult(
-                year: 2024, make: "Ford", model: "Mustang GT", trim: "",
-                category: "Muscle", colorName: "Orange", valueUSD: 43000,
-                confidence: 0.74, isRealVehicle: true,
-                sourceNote: "Demo scan with a bundled photo."))
-        ]
-        let demo = demos[demoIndex % demos.count]
-        demoIndex += 1
-        guard let image = UIImage(named: demo.asset) else { return }
-        await identify(image: image, isDemo: true, bundledName: demo.asset, preset: demo.result)
-    }
 }
 
 // MARK: - Daily Bounties sheet
@@ -1418,8 +1337,8 @@ struct HelpSheet: View {
          "World First: +50% if nobody has claimed that make and model before. Vice bonus: +25% when the car matches a Vice vehicle. Rarity: Rare +$2,500, Epic +$7,500, Legendary +$15,000, based on base value. The result card shows every row you earned; tap it to collapse or expand."),
         ("Keep your streak alive",
          "Scan on consecutive days to build a streak. At 3 days every scan earns +2% of base value, 7 days +5%, and 14 days +10%. Miss a day and the streak resets."),
-        ("Demo scans do not count",
-         "Demo scans and the sample garage are previews. They never add to your garage total, streak, bounties or leaderboard."),
+        ("Camera only",
+         "Every scan is a real vehicle in front of your camera — there is no photo-library or demo scanning. The sample garage is a labelled preview and never adds to your garage total, streak, bounties or leaderboard."),
         ("Daily Bounties",
          "Three bounties rotate every day — tap the Daily Bounties pill on the scanner. Each completed bounty adds +$1,000 bounty credit to your garage total."),
         ("Climb the leaderboard",

@@ -36,7 +36,7 @@ struct VehicleDetailSheet: View {
                         HStack(spacing: 12) {
                             CategoryLabel(category: vehicle.category)
                             if vehicle.isDemo {
-                                Text("Demo scan")
+                                Text("Sample vehicle")
                                     .font(Theme.font(13, .bold))
                                     .foregroundStyle(Theme.gold)
                             }
@@ -121,7 +121,7 @@ struct VehicleDetailSheet: View {
                         }
 
                         if isOwn {
-                            Text(vehicle.isDemo ? "Demo scan — does not count toward your garage total" : "In your garage")
+                            Text(vehicle.isDemo ? "Sample vehicle — does not count toward your garage total" : "In your garage")
                                 .font(Theme.mono(13))
                                 .foregroundStyle(Theme.textMuted)
                         }

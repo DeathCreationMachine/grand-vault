@@ -188,7 +188,7 @@ final class AppStore: ObservableObject {
 
     /// Final totals: vehicle totals (base + earned bonus rows)
     /// plus accumulated bounty credit.
-    /// Real scans only: demo scans never count toward the total,
+    /// Real scans only: sample vehicles never count toward the total,
     /// the leaderboard, streaks or bounties.
     var garageTotalUSD: Int {
         garage.filter { !$0.isDemo }.reduce(0) { $0 + $1.totalValueUSD } + bountyCreditUSD

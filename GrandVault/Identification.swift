@@ -656,7 +656,7 @@ enum CarDatabaseAPI {
 
 /// World First check against the Grand Vault backend. After a real
 /// named car is identified (never for the offline body-style
-/// estimate with an empty make, and never for demo scans), the app
+/// estimate with an empty make), the app
 /// claims the make/model:
 ///
 ///   POST /claim  {"make": string, "model": string,

@@ -249,7 +249,7 @@ struct GarageCard: View {
                 // Reserve two title lines so every card in a row
                 // lines up regardless of name length.
                 .frame(height: 38, alignment: .topLeading)
-            Text(vehicle.category + (vehicle.isDemo ? " · Demo" : ""))
+            Text(vehicle.category + (vehicle.isDemo ? " · Sample" : ""))
                 .font(Theme.font(13, .bold))
                 .foregroundStyle(Theme.cyan)
                 .lineLimit(1)
