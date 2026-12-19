@@ -261,7 +261,7 @@ struct SettingsView: View {
             }
             .font(Theme.font(14, .bold))
             .foregroundStyle(Theme.cyan)
-            Text("Questions or problems? Email deathcreationmachine@gmail.com and mention Grand Vault.")
+            Text("Questions or problems? Email squidsaifsupport@gmail.com and mention Grand Vault.")
                 .font(Theme.font(13))
                 .foregroundStyle(Theme.textSecondary)
             Text("Version \(appVersion)")

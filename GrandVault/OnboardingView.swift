@@ -213,7 +213,7 @@ struct LegalSheet: View {
     Delete any scan from its vehicle page, delete local data in Settings, or delete the app to remove your garage, photos, alias and stored key from the device. Signed-in drivers can also delete the account and its server backup in Settings.
 
     Contact
-    Questions about privacy: email deathcreationmachine@gmail.com and mention Grand Vault.
+    Questions about privacy: email squidsaifsupport@gmail.com and mention Grand Vault.
     """
 
     static let termsText = """
@@ -244,6 +244,6 @@ struct LegalSheet: View {
     Features such as the leaderboard (currently a preview with sample rival drivers), accounts and ads may change or be unavailable. Remove Ads is a one-time purchase that removes banner and interstitial ads; it can be restored in Settings. The app is provided as-is without warranties of any kind.
 
     Contact
-    Questions: email deathcreationmachine@gmail.com and mention Grand Vault.
+    Questions: email squidsaifsupport@gmail.com and mention Grand Vault.
     """
 }
