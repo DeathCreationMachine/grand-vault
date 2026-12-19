@@ -43,8 +43,8 @@ trimmed — `$202.5K`, `+$101.25K` — and full commas below $100K —
 
 1. **Base Value** — identification/catalog estimate.
 2. **World First +50% of base** — after a real named car is
-   identified (never the offline estimate with an empty make, never
-   a demo scan), the app calls
+   identified (never the offline estimate with an empty make), the
+   app calls
    `POST https://grand-vault-api.abdulrahman-apps.workers.dev/claim`
    with `{make, model, device_id}` (stable per-install UUID). A
    `world_first: true` answer earns the row; an unreachable/erroring
@@ -129,9 +129,10 @@ is stored with the scan. A new scan is blocked only if a scan from
 the last 90 seconds has a near-identical photo (Hamming distance
 ≤ 6 of 64 bits). Make/model/year/colour never block.
 
-Photo-library scanning and a clearly labelled demo scan (bundled photos)
-are available from the scanner for indoor/simulator use. A labelled
-sample garage previews the garage before the first real scan.
+Scanning is camera-only (Abdulrahman's call: photo-library and demo
+scans are cheating) — every scan is a real vehicle in front of the
+camera. A labelled sample garage previews the garage before the
+first real scan.
 
 ## Layout
 
@@ -160,7 +161,7 @@ camera, or use the manual Codemagic workflows (see `codemagic.yaml`).
 
 - Four tabs: Scanner, Garage, Leaderboard, Settings. The
   hold-to-scan button is smaller (80pt) and sits low above the tab
-  bar, flanked by Photo and Demo.
+  bar, centred with no Photo/Demo shortcuts (camera-only scanning).
 - Accounts are optional; guest scanning is full play. Sign in with
   Apple, Google, or email in Settings (or on the landing screen) to
   back up the garage (vehicle records, alias, streak, bounty
@@ -179,5 +180,5 @@ camera, or use the manual Codemagic workflows (see `codemagic.yaml`).
   values.
 - Honesty fixes: the leaderboard is labelled a preview with sample
   rival drivers, the simulated referral credit/link is removed
-  (sharing is plain text), and demo scans/sample garage never count
+  (sharing is plain text), and the sample garage never counts
   toward garage total, streak, bounties or leaderboard.

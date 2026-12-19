@@ -275,8 +275,13 @@ history.
 
 Unslop within the approved navy/mint/gold HUD identity: four tabs
 (Scanner/Garage/Leaderboard/Settings), 80pt hold-to-scan button low
-above the tab bar with Photo/Demo flanking it, settings as calm
+above the tab bar, settings as calm
 cards (profile stats, account, Remove Ads, Scanner AI, preferences,
 about, data) with one mint primary action per card, sentence case,
-no new glows. Preview leaderboard and demo/sample states are
+no new glows. Preview leaderboard and sample states are
 labelled in-app instead of presented as real.
+
+- Photo and Demo scanner buttons removed (Abdulrahman's call: they
+  are cheating). Scanning is camera-only; the hold-to-scan button
+  sits centred alone in the control bar. The labelled sample
+  garage remains as a preview.

@@ -68,15 +68,15 @@ workflows: `ios-simulator-check` (unsigned) and `ios-testflight` (signed).
    named `grandvault_app_store` (see comments in `codemagic.yaml`).
 5. Run `ios-simulator-check` first; fix any compile errors; then run
    `ios-testflight` for an internal build and playtest on device
-   (camera hold flow, permission denial, demo scan, correction picker).
+   (camera hold flow, permission denial, correction picker).
 6. Before App Store submission: hosted privacy/terms URLs (in-app text
    exists), screenshots from a real build, and App Privacy answers
    matching the identification behaviour above.
 
 ## Privacy summary
 
-No ads, no in-app purchases, no tracking, no location. Camera and photo
-library are used only to scan. Scan photos are stored on device and a
+Camera is used only to scan (camera-only scanning; no photo-library
+access). Scan photos are stored on device and a
 copy is sent for identification only — to Grand Vault AI by default
 (not stored server-side), or to the user's own Scanner AI endpoint if
 they saved a key. Offline, identification is an on-device body-style
