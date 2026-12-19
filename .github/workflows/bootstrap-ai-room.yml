@@ -61,6 +61,7 @@ jobs:
           PYEOF
           PROFILE_PATH=$(find $RUNNER_TEMP/profiles -name "$BUNDLE_ID.mobileprovision" | head -1)
           test -n "$PROFILE_PATH" || { echo "Profile not found"; exit 1; }
+          security delete-keychain $KEYCHAIN_PATH 2>/dev/null || true
           security create-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
           security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
