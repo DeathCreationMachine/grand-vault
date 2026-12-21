@@ -106,10 +106,10 @@ jobs:
       - name: Patch Info.plist (ATT, SKAdNetwork, ATS, encryption, build no)
         run: |
           set -euo pipefail
-          echo "All plists:"; find app/build/ios -name 'Info.plist' | head -20
+          echo "All plists:"; find app/build/ios -maxdepth 3 -name '*.plist' | head -30
           PLIST=$(python3 - <<'PYEOF'
           import pathlib, plistlib
-          cands = [p for p in pathlib.Path('app/build/ios').rglob('Info.plist')
+          cands = [p for p in pathlib.Path('app/build/ios').rglob('*Info*.plist')
                    if '.xcframework' not in str(p)]
           chosen = ''
           for p in sorted(cands, key=lambda p: len(str(p))):
