@@ -106,8 +106,24 @@ jobs:
       - name: Patch Info.plist (ATT, SKAdNetwork, ATS, encryption, build no)
         run: |
           set -euo pipefail
-          PLIST=$(find app/build/ios -maxdepth 3 -name 'Info.plist' -not -path '*.xcframework/*' | head -1)
+          echo "All plists:"; find app/build/ios -name 'Info.plist' | head -20
+          PLIST=$(python3 - <<'PYEOF'
+          import pathlib, plistlib
+          cands = [p for p in pathlib.Path('app/build/ios').rglob('Info.plist')
+                   if '.xcframework' not in str(p)]
+          chosen = ''
+          for p in sorted(cands, key=lambda p: len(str(p))):
+              try:
+                  d = plistlib.loads(p.read_bytes())
+              except Exception:
+                  continue
+              if d.get('CFBundleIdentifier') == 'com.abdulrahman.mugcatch':
+                  chosen = str(p); break
+          print(chosen or (str(sorted(cands, key=lambda p: len(str(p)))[0]) if cands else ''))
+          PYEOF
+          )
           echo "Patching plist: $PLIST"
+          test -n "$PLIST"
           echo "Plist: $PLIST"
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$PLIST" || \
             /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $BUILD_NUMBER" "$PLIST"
