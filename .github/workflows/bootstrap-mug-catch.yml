@@ -24,7 +24,7 @@ env:
   GODOT_VERSION: 4.3-stable
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -128,7 +128,10 @@ jobs:
           set -o pipefail
           xcodebuild build -project "$PROJ" -scheme "$SCHEME" -configuration Release \
             -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee /tmp/compile.log | grep -E "error:|BUILD" | head -60
+            > /tmp/compile.log 2>&1; RC=$?
+          grep -E "error:|BUILD|Undefined|ld:|symbol|duplicate|not found" /tmp/compile.log | head -80 || true
+          echo "--- compile.log tail ---"; tail -60 /tmp/compile.log
+          exit $RC
       - name: Install signing assets
         if: env.MODE == 'upload'
         env:
