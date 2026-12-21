@@ -50,7 +50,7 @@ jobs:
       - name: Simulator compile (unsigned)
         run: |
           set -o pipefail
-          xcodebuild build -project app/GrandGarage.xcodeproj -scheme GrandGarage -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/sim.log" | tail -50
+          xcodebuild build -project app/GrandGarage.xcodeproj -scheme GrandGarage -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/sim.log" | grep -E "error:|warning:|BUILD" | head -100
       - name: Install signing assets
         if: env.MODE == 'upload'
         env:
@@ -119,7 +119,7 @@ jobs:
           sed -i '' "s/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual; DEVELOPMENT_TEAM = $TEAM_ID; CODE_SIGN_IDENTITY = \"Apple Distribution\"; PROVISIONING_PROFILE_SPECIFIER = \"$PROFILE_NAME\";/g" "$PBX"
           grep -E 'CURRENT_PROJECT_VERSION|DEVELOPMENT_TEAM|PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_STYLE|PROVISIONING' "$PBX" | sort -u
           set -o pipefail
-          xcodebuild archive -project app/GrandGarage.xcodeproj -scheme GrandGarage -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/GrandGarage.xcarchive" 2>&1 | tee "$RUNNER_TEMP/archive.log" | tail -50
+          xcodebuild archive -project app/GrandGarage.xcodeproj -scheme GrandGarage -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/GrandGarage.xcarchive" 2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning:|BUILD|ARCHIVE" | head -100
       - name: Export IPA
         if: env.MODE == 'upload'
         run: |
