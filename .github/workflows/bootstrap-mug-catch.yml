@@ -92,6 +92,8 @@ jobs:
       - name: Export iOS Xcode project
         run: |
           set -euo pipefail
+          sed -i '' "s/application\/version=.*/application\/version=\"$BUILD_NUMBER\"/" app/export_presets.cfg
+          grep -E "version|targeted_device" app/export_presets.cfg
           mkdir -p app/build/ios
           /tmp/godot-bin/Godot.app/Contents/MacOS/Godot --headless --path app \
             --export-release "iOS" build/ios/MugCatch.xcodeproj 2>&1 | tee /tmp/export.log | tail -50
@@ -104,7 +106,8 @@ jobs:
       - name: Patch Info.plist (ATT, SKAdNetwork, ATS, encryption, build no)
         run: |
           set -euo pipefail
-          PLIST=$(find app/build/ios -maxdepth 3 -name 'Info.plist' | head -1)
+          PLIST=$(find app/build/ios -maxdepth 3 -name 'Info.plist' -not -path '*.xcframework/*' | head -1)
+          echo "Patching plist: $PLIST"
           echo "Plist: $PLIST"
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$PLIST" || \
             /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $BUILD_NUMBER" "$PLIST"
