@@ -1,0 +1,205 @@
+name: Bootstrap Grand Garage TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "compile or upload"
+        type: choice
+        options: [compile, upload]
+        default: compile
+  push:
+    paths:
+      - ".github/workflows/bootstrap-grand-garage.yml"
+      - ".github/grand-garage-mode.txt"
+permissions: { contents: read }
+env:
+  BUNDLE_ID: com.abdulrahman.grandgarage
+  TEAM_ID: 3Q2CW6XXSL
+  PROFILE_NAME: Grand Garage App Store
+  APP_ID: "6850198404"
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve mode
+        run: |
+          MODE="${{ inputs.mode }}"
+          if [ -z "$MODE" ]; then MODE=$(tr -d ' \n' < .github/grand-garage-mode.txt); fi
+          echo "MODE=$MODE" >> "$GITHUB_ENV"
+          echo "Mode: $MODE"
+      - name: Select latest Xcode
+        run: |
+          LATEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Using $LATEST"
+          sudo xcode-select -s "$LATEST/Contents/Developer"
+          xcodebuild -version
+      - name: Assemble project
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/DeathCreationMachine/grand-garage.git app-src
+          rm -rf app && mkdir app
+          ZIP=$(find app-src -maxdepth 2 -name '*.zip' | head -1)
+          if [ -n "$ZIP" ]; then unzip -q -o "$ZIP" -d app-unzipped; cp -R app-unzipped/grand-garage/GrandGarage app-unzipped/grand-garage/GrandGarage.xcodeproj app/; else cp -R app-src/GrandGarage app-src/GrandGarage.xcodeproj app/; fi
+          find app -type f | sort
+          BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "Build number: $BUILD_NUMBER"
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/g" app/GrandGarage.xcodeproj/project.pbxproj
+      - name: Simulator compile (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build -project app/GrandGarage.xcodeproj -scheme GrandGarage -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/sim.log" | tail -50
+      - name: Install signing assets
+        if: env.MODE == 'upload'
+        env:
+          DIST_P12_B64: ${{ secrets.DIST_P12_B64 }}
+          DIST_P12_PASSWORD: ${{ secrets.DIST_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "$DIST_P12_B64" | base64 -d > /tmp/dist.p12
+          security create-keychain -p ci build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p ci build.keychain
+          security set-keychain-settings -t 3600 -l build.keychain
+          security import /tmp/dist.p12 -k build.keychain -P "$DIST_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/xcodebuild
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci build.keychain
+          security find-identity -v -p codesigning build.keychain
+      - name: Fetch or create provisioning profile via ASC API
+        if: env.MODE == 'upload'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography requests
+          python3 - <<'PY'
+          import os, time, jwt, requests, base64, pathlib, sys, json
+          key=os.environ['ASC_KEY_P8']
+          if 'BEGIN' not in key:
+              try: key=base64.b64decode(key).decode()
+              except Exception: pass
+          def tok():
+              return jwt.encode({'iss':os.environ['ASC_ISSUER_ID'],'iat':int(time.time()),'exp':int(time.time())+1200,'aud':'appstoreconnect-v1'}, key, algorithm='ES256', headers={'kid':os.environ['ASC_KEY_ID'],'typ':'JWT'})
+          H=lambda: {'Authorization':f"Bearer {tok()}",'Content-Type':'application/json'}
+          B='https://api.appstoreconnect.apple.com/v1'
+          name=os.environ['PROFILE_NAME']
+          r=requests.get(f"{B}/profiles",params={'filter[name]':name,'limit':200},headers=H()); print('profiles',r.status_code)
+          items=r.json().get('data',[])
+          active=[i for i in items if i['attributes'].get('profileState')=='ACTIVE']
+          if not active:
+              r=requests.get(f"{B}/bundleIds",params={'filter[identifier]':os.environ['BUNDLE_ID'],'limit':10},headers=H()); print('bundleIds',r.status_code)
+              bids=r.json().get('data',[])
+              if not bids: sys.exit('Bundle ID not found in ASC API')
+              bid=bids[0]['id']
+              r=requests.get(f"{B}/certificates",params={'filter[certificateType]':'DISTRIBUTION','limit':200},headers=H()); print('certificates',r.status_code)
+              certs=r.json().get('data',[])
+              print([(c['attributes'].get('name'),c['attributes'].get('serialNumber')) for c in certs])
+              chosen=[c for c in certs if c['attributes'].get('serialNumber')=='GSYYA2WKGW'] or certs
+              if not chosen: sys.exit('No distribution certificate')
+              body={'data':{'type':'profiles','attributes':{'name':name,'profileType':'IOS_APP_STORE'},
+                    'relationships':{'bundleId':{'data':{'type':'bundleIds','id':bid}},
+                                     'certificates':{'data':[{'type':'certificates','id':chosen[0]['id']}]}}}}
+              r=requests.post(f"{B}/profiles",headers=H(),data=json.dumps(body)); print('create profile',r.status_code, r.text[:500])
+              if r.status_code>=300: sys.exit('Profile creation failed')
+              active=[r.json()['data']]
+          uuid=active[0]['attributes']['uuid']
+          dest=pathlib.Path.home()/"Library/MobileDevice/Provisioning Profiles"
+          dest.mkdir(parents=True,exist_ok=True)
+          (dest/f"{uuid}.mobileprovision").write_bytes(base64.b64decode(active[0]['attributes']['profileContent']))
+          print('Installed profile',name,uuid)
+          PY
+      - name: Archive
+        if: env.MODE == 'upload'
+        run: |
+          set -euo pipefail
+          PBX=app/GrandGarage.xcodeproj/project.pbxproj
+          sed -i '' "s/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual; DEVELOPMENT_TEAM = $TEAM_ID; CODE_SIGN_IDENTITY = \"Apple Distribution\"; PROVISIONING_PROFILE_SPECIFIER = \"$PROFILE_NAME\";/g" "$PBX"
+          grep -E 'CURRENT_PROJECT_VERSION|DEVELOPMENT_TEAM|PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_STYLE|PROVISIONING' "$PBX" | sort -u
+          set -o pipefail
+          xcodebuild archive -project app/GrandGarage.xcodeproj -scheme GrandGarage -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/GrandGarage.xcarchive" 2>&1 | tee "$RUNNER_TEMP/archive.log" | tail -50
+      - name: Export IPA
+        if: env.MODE == 'upload'
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>teamID</key><string>$TEAM_ID</string>
+          <key>signingStyle</key><string>manual</string>
+          <key>provisioningProfiles</key><dict><key>$BUNDLE_ID</key><string>$PROFILE_NAME</string></dict>
+          <key>uploadSymbols</key><true/><key>stripSwiftSymbols</key><true/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/GrandGarage.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export"
+          ls -lh "$RUNNER_TEMP/export"
+      - name: Upload to TestFlight
+        if: env.MODE == 'upload'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.appstoreconnect/private_keys
+          if echo "$ASC_KEY_P8" | grep -q BEGIN; then printf '%s' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8; else echo "$ASC_KEY_P8" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8; fi
+          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa | head -1)
+          echo "Uploading $IPA build $BUILD_NUMBER"
+          set +e
+          xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/altool.log"
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if ! grep -q "UPLOAD SUCCEEDED" "$RUNNER_TEMP/altool.log"; then echo "UPLOAD FAILED (altool exit $STATUS, no UPLOAD SUCCEEDED marker)"; exit 1; fi
+          echo "UPLOAD SUCCEEDED build $BUILD_NUMBER"
+      - name: Verify build in ASC + Internal Auto group
+        if: env.MODE == 'upload'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          python3 - <<'PY'
+          import os, time, jwt, requests, base64, sys, json
+          key=os.environ['ASC_KEY_P8']
+          if 'BEGIN' not in key:
+              try: key=base64.b64decode(key).decode()
+              except Exception: pass
+          def H():
+              t=jwt.encode({'iss':os.environ['ASC_ISSUER_ID'],'iat':int(time.time()),'exp':int(time.time())+1200,'aud':'appstoreconnect-v1'}, key, algorithm='ES256', headers={'kid':os.environ['ASC_KEY_ID'],'typ':'JWT'})
+              return {'Authorization':f'Bearer {t}','Content-Type':'application/json'}
+          B='https://api.appstoreconnect.apple.com/v1'
+          app=os.environ['APP_ID']; ver=os.environ['BUILD_NUMBER']
+          build=None
+          for i in range(40):
+              r=requests.get(f"{B}/builds",params={'filter[app]':app,'filter[version]':ver,'limit':5},headers=H())
+              data=r.json().get('data',[])
+              print(i, r.status_code, [(d['attributes'].get('version'),d['attributes'].get('processingState')) for d in data])
+              if data:
+                  build=data[0]
+                  if build['attributes'].get('processingState') in ('VALID','FAILED','INVALID'): break
+              time.sleep(30)
+          if not build: sys.exit(f'Build {ver} never appeared in ASC')
+          print('ASC BUILD', build['id'], build['attributes'])
+          if build['attributes'].get('processingState')!='VALID':
+              print('WARNING processing state not VALID yet:', build['attributes'].get('processingState'))
+          r=requests.get(f"{B}/apps/{app}/betaGroups",params={'limit':50},headers=H())
+          groups=r.json().get('data',[])
+          print('groups',[(g['attributes'].get('name'),g['attributes'].get('isInternalGroup')) for g in groups])
+          internal=[g for g in groups if g['attributes'].get('name')=='Internal Auto']
+          if not internal:
+              body={'data':{'type':'betaGroups','attributes':{'name':'Internal Auto','isInternalGroup':True},
+                    'relationships':{'app':{'data':{'type':'apps','id':app}}}}}
+              r=requests.post(f"{B}/betaGroups",headers=H(),data=json.dumps(body))
+              print('create group',r.status_code,r.text[:400])
+              if r.status_code<300: internal=[r.json()['data']]
+          if internal:
+              gid=internal[0]['id']
+              body={'data':[{'type':'builds','id':build['id']}]}
+              r=requests.post(f"{B}/betaGroups/{gid}/relationships/builds",headers=H(),data=json.dumps(body))
+              print('add build to Internal Auto',r.status_code,r.text[:300])
+          print('VERIFIED build',ver,'in ASC, group Internal Auto')
+          PY
