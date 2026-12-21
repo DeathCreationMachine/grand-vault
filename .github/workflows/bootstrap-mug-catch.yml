@@ -75,9 +75,14 @@ jobs:
           set -euo pipefail
           git clone --depth 1 --branch 4.3-stable https://github.com/godotengine/godot.git /tmp/godot-src
           python3 -m pip install --quiet --break-system-packages scons || pip3 install --quiet scons
+          SCONS="$(python3 -c 'import sysconfig; print(sysconfig.get_path("scripts"))')/scons"
+          [ -x "$SCONS" ] || SCONS="$(command -v scons || echo scons)"
+          echo "Using scons: $SCONS"
           cd /tmp/godot-src
           # Headers are generated early; full engine compile is not needed.
-          perl -e 'alarm 900; exec @ARGV' scons platform=ios target=template_release arch=arm64 -j4 || true
+          perl -e 'alarm 900; exec @ARGV' "$SCONS" platform=ios target=template_release arch=arm64 -j4 2>&1 | tail -30 || true
+          echo "Generated platform_config.h locations:"
+          find . -name platform_config.h | head
           ls core/object/class_db.h
           cd "$GITHUB_WORKSPACE"
           KEY="$APPODEAL_KEY"
