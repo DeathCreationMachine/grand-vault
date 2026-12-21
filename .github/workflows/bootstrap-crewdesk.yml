@@ -52,7 +52,7 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet pyjwt cryptography requests
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography requests
           python3 - <<'PY'
           import os, time, jwt, requests, base64, pathlib, sys
           key=os.environ['ASC_KEY_P8']
