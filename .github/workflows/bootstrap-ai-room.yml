@@ -20,6 +20,7 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/DeathCreationMachine/ai-room-makeover.git app-src
           cp -R app-src/. .
+          unzip -o ai-room-update.zip -d /tmp/u && find /tmp/u -maxdepth 2 && cp -R /tmp/u/decor-ai/. . && echo OVERLAY_APPLIED
       - name: Select latest Xcode
         run: |
           XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
