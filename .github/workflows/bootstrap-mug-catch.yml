@@ -77,7 +77,7 @@ jobs:
           python3 -m pip install --quiet --break-system-packages scons || pip3 install --quiet scons
           cd /tmp/godot-src
           # Headers are generated early; full engine compile is not needed.
-          timeout 900 scons platform=ios target=template_release arch=arm64 -j4 || true
+          perl -e 'alarm 900; exec @ARGV' scons platform=ios target=template_release arch=arm64 -j4 || true
           ls core/object/class_db.h
           cd "$GITHUB_WORKSPACE"
           KEY="$APPODEAL_KEY"
