@@ -14,10 +14,10 @@ env:
   APPLE_ID: "6849850269"
 jobs:
   build:
-  strategy:
-    fail-fast: false
-    matrix:
-      os: [macos-15-intel, macos-latest]
+      strategy:
+      fail-fast: false
+      matrix:
+      os:  [macos-15-intel, macos-latest, macos-14]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
