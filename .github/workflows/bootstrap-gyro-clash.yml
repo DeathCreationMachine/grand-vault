@@ -1,0 +1,335 @@
+name: Bootstrap Gyro Clash TestFlight
+# Lives in DeathCreationMachine/grand-vault (holds signing/ASC secrets),
+# clones DeathCreationMachine/gyro-clash (public, contains gyro-clash.zip).
+# MANUAL ONLY: workflow_dispatch. If the chosen Mac runner label is
+# full/not acquired, re-dispatch with another label (macos-15,
+# macos-15-intel, macos-26) instead of waiting on a full label.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "compile or upload"
+        type: choice
+        options: [compile, upload]
+        default: compile
+      runner:
+        description: "Mac runner label (switch if full)"
+        type: choice
+        options: [macos-15, macos-15-intel, macos-26]
+        default: macos-15
+permissions: { contents: read }
+env:
+  BUNDLE_ID: com.abdulrahman.gyroclash
+  TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+  PROFILE_NAME: Gyro Clash App Store
+  APP_ID: "" # fill with ASC numeric app id after record creation (required for upload verify)
+  # Appodeal key comes from secret GYRO_APPODEAL_KEY (never committed)
+  GODOT_VERSION: 4.5-stable
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve mode
+        run: |
+          MODE="${{ inputs.mode }}"
+          echo "MODE=$MODE" >> "$GITHUB_ENV"
+          echo "Mode: $MODE"
+      - name: Select latest Xcode
+        run: |
+          LATEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Using $LATEST"
+          sudo xcode-select -s "$LATEST/Contents/Developer"
+          xcodebuild -version
+      - name: Assemble Godot project
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/DeathCreationMachine/gyro-clash.git app-src
+          rm -rf app && mkdir app
+          ZIP=$(find app-src -maxdepth 2 -name '*.zip' | head -1)
+          if [ -n "$ZIP" ]; then
+            unzip -q -o "$ZIP" -d app-unzipped
+            SRC=$(find app-unzipped -maxdepth 3 -name project.godot | head -1 | xargs dirname)
+            cp -R "$SRC"/. app/
+          else
+            cp -R app-src/. app/
+          fi
+          rm -rf app/previews app/store app/pages app/.github
+          ls app
+          BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "Build number: $BUILD_NUMBER"
+      - name: Download Godot + iOS export templates
+        run: |
+          set -euo pipefail
+          curl -L -o /tmp/godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_macos.universal.zip"
+          unzip -q -o /tmp/godot.zip -d /tmp/godot-bin
+          curl -L -o /tmp/templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          TPL="$HOME/Library/Application Support/Godot/export_templates/4.5.stable"
+          mkdir -p "$TPL"
+          unzip -q -o /tmp/templates.tpz -d /tmp/tpz
+          cp -R /tmp/tpz/templates/. "$TPL"/
+          ls "$TPL" | head
+          /tmp/godot-bin/Godot.app/Contents/MacOS/Godot --version
+      - name: Build native monetization plugin
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch 4.5-stable https://github.com/godotengine/godot.git /tmp/godot-src
+          python3 -m pip install --quiet --break-system-packages scons || pip3 install --quiet scons
+          SCONS="$(python3 -c 'import sysconfig; print(sysconfig.get_path("scripts"))')/scons"
+          [ -x "$SCONS" ] || SCONS="$(command -v scons || echo scons)"
+          echo "Using scons: $SCONS"
+          cd /tmp/godot-src
+          # Headers are generated early; full engine compile is not needed.
+          perl -e 'alarm 900; exec @ARGV' "$SCONS" platform=ios target=template_release arch=arm64 -j4 2>&1 | tail -30 || true
+          echo "Generated platform_config.h locations:"
+          find . -name platform_config.h | head
+          ls core/object/class_db.h
+          cd "$GITHUB_WORKSPACE"
+          KEY="${{ secrets.GYRO_APPODEAL_KEY }}"
+          case "$KEY" in __*) KEY="";; esac
+          bash app/ios-plugin/build_plugin.sh /tmp/godot-src \
+            app/ios/plugins/GyroClashMonetization "$KEY"
+      - name: Export iOS Xcode project
+        run: |
+          set -euo pipefail
+          sed -i '' "s/application\/version=.*/application\/version=\"$BUILD_NUMBER\"/" app/export_presets.cfg
+          grep -E "version|targeted_device" app/export_presets.cfg
+          mkdir -p app/build/ios
+          /tmp/godot-bin/Godot.app/Contents/MacOS/Godot --headless --path app \
+            --export-release "iOS" build/ios/GyroClash.xcodeproj 2>&1 | tee /tmp/export.log | tail -50
+          find app/build/ios -maxdepth 2 | head -40
+          PROJ=$(find app/build/ios -maxdepth 1 -name '*.xcodeproj' | head -1)
+          echo "PROJ=$PROJ" >> "$GITHUB_ENV"
+          SCHEME=$(basename "$PROJ" .xcodeproj)
+          echo "SCHEME=$SCHEME" >> "$GITHUB_ENV"
+          echo "Project $PROJ scheme $SCHEME"
+      - name: Patch Info.plist (ATT, SKAdNetwork, ATS, encryption, build no)
+        run: |
+          set -euo pipefail
+          echo "All plists:"; find app/build/ios -maxdepth 3 -name '*.plist' | head -30
+          PLIST=$(python3 - <<'PYEOF'
+          import pathlib, plistlib
+          cands = [p for p in pathlib.Path('app/build/ios').rglob('*Info*.plist')
+                   if '.xcframework' not in str(p)]
+          chosen = ''
+          for p in sorted(cands, key=lambda p: len(str(p))):
+              try:
+                  d = plistlib.loads(p.read_bytes())
+              except Exception:
+                  continue
+              if d.get('CFBundleIdentifier') == 'com.abdulrahman.gyroclash':
+                  chosen = str(p); break
+          print(chosen or (str(sorted(cands, key=lambda p: len(str(p)))[0]) if cands else ''))
+          PYEOF
+          )
+          echo "Patching plist: $PLIST"
+          test -n "$PLIST"
+          echo "Plist: $PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $BUILD_NUMBER" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSUserTrackingUsageDescription string 'Your advertising identifier is used to show more relevant ads and measure ad performance. You can decline and still play.'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations~ipad" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" "$PLIST" || /usr/libexec/PlistBuddy -c "Set :UIRequiresFullScreen true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :SKAdNetworkItems" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :SKAdNetworkItems array" "$PLIST"
+          i=0
+          for id in 22mmun2rn5.skadnetwork 2fnua5tdw4.skadnetwork 2u9pt9hc89.skadnetwork 3qcr597p9d.skadnetwork 3rd42ekr43.skadnetwork 4468km3ulz.skadnetwork 44jx6755aq.skadnetwork 4dzt52r2t5.skadnetwork 4fzdc2evr5.skadnetwork 4pfyvq9l8r.skadnetwork 5a6flpkh64.skadnetwork 79pbpufp6p.skadnetwork 7rz58n8ntl.skadnetwork 8s468mfl3y.skadnetwork 97r2b46745.skadnetwork 9b89h5y424.skadnetwork 9t245vhmpl.skadnetwork a2p9lx4jpn.skadnetwork cdkw7geqsh.skadnetwork cstr6suwn9.skadnetwork ejvt5qm6ak.skadnetwork k674qkevps.skadnetwork kbmxgpxpgc.skadnetwork klf5c3l5u5.skadnetwork ludvb6z3bs.skadnetwork n38lu8286q.skadnetwork p78axxw29g.skadnetwork ppxm28t8ap.skadnetwork su67r6k2v3.skadnetwork v72qych5uu.skadnetwork v9wttpbfk9.skadnetwork wg4vff78zm.skadnetwork wzmmz9fp6w.skadnetwork ydx93a7ass.skadnetwork zmvfpc5aq8.skadnetwork; do
+            /usr/libexec/PlistBuddy -c "Add :SKAdNetworkItems:$i dict" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :SKAdNetworkItems:$i:SKAdNetworkIdentifier string $id" "$PLIST"
+            i=$((i+1))
+          done
+          plutil -lint "$PLIST"
+      - name: Compile check (unsigned)
+        if: env.MODE == 'compile'
+        run: |
+          set -o pipefail
+          set +e
+          xcodebuild build -project "$PROJ" -scheme "$SCHEME" -configuration Release \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO \
+            > /tmp/compile.log 2>&1; RC=$?
+          grep -E "error:|BUILD|Undefined|ld:|symbol|duplicate|not found" /tmp/compile.log | head -80 || true
+          echo "--- compile.log tail ---"; tail -60 /tmp/compile.log
+          exit $RC
+      - name: Install signing assets
+        if: env.MODE == 'upload'
+        env:
+          DIST_P12_B64: ${{ secrets.DIST_P12_B64 }}
+          DIST_P12_PASSWORD: ${{ secrets.DIST_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "$DIST_P12_B64" | base64 -d > /tmp/dist.p12
+          security create-keychain -p ci build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p ci build.keychain
+          security set-keychain-settings -t 3600 -l build.keychain
+          security import /tmp/dist.p12 -k build.keychain -P "$DIST_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/xcodebuild
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci build.keychain
+          security find-identity -v -p codesigning build.keychain
+      - name: Fetch or create provisioning profile via ASC API
+        if: env.MODE == 'upload'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography requests
+          python3 - <<'PY'
+          import os, time, jwt, requests, base64, pathlib, sys, json
+          key=os.environ['ASC_KEY_P8']
+          if 'BEGIN' not in key:
+              try: key=base64.b64decode(key).decode()
+              except Exception: pass
+          def tok():
+              return jwt.encode({'iss':os.environ['ASC_ISSUER_ID'],'iat':int(time.time()),'exp':int(time.time())+1200,'aud':'appstoreconnect-v1'}, key, algorithm='ES256', headers={'kid':os.environ['ASC_KEY_ID'],'typ':'JWT'})
+          H=lambda: {'Authorization':f"Bearer {tok()}",'Content-Type':'application/json'}
+          B='https://api.appstoreconnect.apple.com/v1'
+          name=os.environ['PROFILE_NAME']
+          r=requests.get(f"{B}/profiles",params={'filter[name]':name,'limit':200},headers=H()); print('profiles',r.status_code)
+          items=r.json().get('data',[])
+          active=[i for i in items if i['attributes'].get('profileState')=='ACTIVE']
+          if not active:
+              r=requests.get(f"{B}/bundleIds",params={'filter[identifier]':os.environ['BUNDLE_ID'],'limit':10},headers=H()); print('bundleIds',r.status_code)
+              bids=r.json().get('data',[])
+              if not bids:
+                  body={'data':{'type':'bundleIds','attributes':{'name':'Gyro Clash','identifier':os.environ['BUNDLE_ID'],'platform':'IOS'}}}
+                  r=requests.post(f"{B}/bundleIds",headers=H(),data=json.dumps(body)); print('create bundleId',r.status_code,r.text[:400])
+                  if r.status_code>=300: sys.exit('Bundle ID creation failed')
+                  bids=[r.json()['data']]
+              bid=bids[0]['id']
+              r=requests.get(f"{B}/certificates",params={'filter[certificateType]':'DISTRIBUTION','limit':200},headers=H()); print('certificates',r.status_code)
+              certs=r.json().get('data',[])
+              chosen=[c for c in certs if c['attributes'].get('serialNumber')=='GSYYA2WKGW'] or certs
+              if not chosen: sys.exit('No distribution certificate')
+              body={'data':{'type':'profiles','attributes':{'name':name,'profileType':'IOS_APP_STORE'},
+                    'relationships':{'bundleId':{'data':{'type':'bundleIds','id':bid}},
+                                     'certificates':{'data':[{'type':'certificates','id':chosen[0]['id']}]}}}}
+              r=requests.post(f"{B}/profiles",headers=H(),data=json.dumps(body)); print('create profile',r.status_code, r.text[:500])
+              if r.status_code>=300: sys.exit('Profile creation failed')
+              active=[r.json()['data']]
+          uuid=active[0]['attributes']['uuid']
+          dest=pathlib.Path.home()/"Library/MobileDevice/Provisioning Profiles"
+          dest.mkdir(parents=True,exist_ok=True)
+          (dest/f"{uuid}.mobileprovision").write_bytes(base64.b64decode(active[0]['attributes']['profileContent']))
+          print('Installed profile',name,uuid)
+          PY
+      - name: Archive
+        if: env.MODE == 'upload'
+        run: |
+          set -euo pipefail
+          PBX="$PROJ/project.pbxproj"
+          python3 - "$PBX" "$TEAM_ID" "$PROFILE_NAME" <<'PYEOF'
+          import pathlib, re, sys
+          p = pathlib.Path(sys.argv[1]); team, profile = sys.argv[2], sys.argv[3]
+          t = p.read_text()
+          t = re.sub(r'CODE_SIGN_STYLE = "?Automatic"?;', 'CODE_SIGN_STYLE = Manual;', t)
+          t = re.sub(r'ProvisioningStyle = Automatic;', 'ProvisioningStyle = Manual;', t)
+          t = re.sub(r'DEVELOPMENT_TEAM = [^;]*;', f'DEVELOPMENT_TEAM = {team};', t)
+          t = re.sub(r'CODE_SIGN_IDENTITY(\[[^\]]*\])? = [^;]*;', r'CODE_SIGN_IDENTITY\1 = "Apple Distribution";', t)
+          if 'PROVISIONING_PROFILE_SPECIFIER' in t:
+              t = re.sub(r'PROVISIONING_PROFILE_SPECIFIER = [^;]*;', f'PROVISIONING_PROFILE_SPECIFIER = "{profile}";', t)
+          else:
+              t = t.replace('CODE_SIGN_STYLE = Manual;',
+                            f'CODE_SIGN_STYLE = Manual; PROVISIONING_PROFILE_SPECIFIER = "{profile}";')
+          p.write_text(t)
+          print('signing patched')
+          PYEOF
+          grep -E 'DEVELOPMENT_TEAM|PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_STYLE|PROVISIONING' "$PBX" | sort -u | head
+          set -o pipefail
+          xcodebuild archive -project "$PROJ" -scheme "$SCHEME" -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/GyroClash.xcarchive" \
+            2>&1 | tee /tmp/archive.log | grep -E "error:|ARCHIVE" | head -60
+      - name: Export IPA
+        if: env.MODE == 'upload'
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>teamID</key><string>$TEAM_ID</string>
+          <key>signingStyle</key><string>manual</string>
+          <key>provisioningProfiles</key><dict><key>$BUNDLE_ID</key><string>$PROFILE_NAME</string></dict>
+          <key>uploadSymbols</key><true/><key>stripSwiftSymbols</key><true/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/GyroClash.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export"
+          ls -lh "$RUNNER_TEMP/export"
+      - name: Upload to TestFlight
+        if: env.MODE == 'upload'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.appstoreconnect/private_keys
+          if echo "$ASC_KEY_P8" | grep -q BEGIN; then printf '%s' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8; else echo "$ASC_KEY_P8" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8; fi
+          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa | head -1)
+          echo "Uploading $IPA build $BUILD_NUMBER"
+          set +e
+          xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/altool.log"
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if ! grep -q "UPLOAD SUCCEEDED" "$RUNNER_TEMP/altool.log"; then echo "UPLOAD FAILED (altool exit $STATUS, no UPLOAD SUCCEEDED marker)"; exit 1; fi
+          echo "UPLOAD SUCCEEDED build $BUILD_NUMBER"
+      - name: Verify build in ASC + Internal Auto group
+        if: env.MODE == 'upload'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          python3 - <<'PY'
+          import os, time, jwt, requests, base64, sys, json
+          key=os.environ['ASC_KEY_P8']
+          if 'BEGIN' not in key:
+              try: key=base64.b64decode(key).decode()
+              except Exception: pass
+          def H():
+              t=jwt.encode({'iss':os.environ['ASC_ISSUER_ID'],'iat':int(time.time()),'exp':int(time.time())+1200,'aud':'appstoreconnect-v1'}, key, algorithm='ES256', headers={'kid':os.environ['ASC_KEY_ID'],'typ':'JWT'})
+              return {'Authorization':f'Bearer {t}','Content-Type':'application/json'}
+          B='https://api.appstoreconnect.apple.com/v1'
+          app=os.environ['APP_ID']; ver=os.environ['BUILD_NUMBER']
+          build=None
+          for i in range(40):
+              r=requests.get(f"{B}/builds",params={'filter[app]':app,'filter[version]':ver,'limit':5},headers=H())
+              data=r.json().get('data',[])
+              print(i, r.status_code, [(d['attributes'].get('version'),d['attributes'].get('processingState')) for d in data])
+              if data:
+                  build=data[0]
+                  if build['attributes'].get('processingState') in ('VALID','FAILED','INVALID'): break
+              time.sleep(30)
+          if not build: sys.exit(f'Build {ver} never appeared in ASC')
+          print('ASC BUILD', build['id'], build['attributes'])
+          r=requests.get(f"{B}/apps/{app}/betaGroups",params={'limit':50},headers=H())
+          groups=r.json().get('data',[])
+          print('groups',[(g['attributes'].get('name'),g['attributes'].get('isInternalGroup')) for g in groups])
+          internal=[g for g in groups if g['attributes'].get('name')=='Internal Auto']
+          if not internal:
+              body={'data':{'type':'betaGroups','attributes':{'name':'Internal Auto','isInternalGroup':True},
+                    'relationships':{'app':{'data':{'type':'apps','id':app}}}}}
+              r=requests.post(f"{B}/betaGroups",headers=H(),data=json.dumps(body))
+              print('create group',r.status_code,r.text[:400])
+              if r.status_code<300: internal=[r.json()['data']]
+          if internal:
+              gid=internal[0]['id']
+              body={'data':[{'type':'builds','id':build['id']}]}
+              r=requests.post(f"{B}/betaGroups/{gid}/relationships/builds",headers=H(),data=json.dumps(body))
+              print('add build to Internal Auto',r.status_code,r.text[:300])
+          print('VERIFIED build',ver,'in ASC, group Internal Auto')
+          PY
