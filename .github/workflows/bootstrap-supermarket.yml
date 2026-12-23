@@ -14,7 +14,7 @@ env:
   APPLE_ID: "6849850269"
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Clone Supermarket Tycoon
