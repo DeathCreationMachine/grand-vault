@@ -22,7 +22,7 @@ env:
   BUNDLE_ID: com.abdulrahman.gyroclash
   TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
   PROFILE_NAME: Gyro Clash App Store
-  APP_ID: "" # fill with ASC numeric app id after record creation (required for upload verify)
+  APP_ID: "6851207738" # fill with ASC numeric app id after record creation (required for upload verify)
   # Appodeal key comes from secret GYRO_APPODEAL_KEY (never committed)
   GODOT_VERSION: 4.5-stable
 jobs:
