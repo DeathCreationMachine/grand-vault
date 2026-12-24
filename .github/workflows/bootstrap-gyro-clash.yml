@@ -24,7 +24,7 @@ env:
   PROFILE_NAME: Gyro Clash App Store
   APP_ID: "6851207738" # fill with ASC numeric app id after record creation (required for upload verify)
   # Appodeal key comes from secret GYRO_APPODEAL_KEY (never committed)
-  GODOT_VERSION: 4.5-stable
+  GODOT_VERSION: 4.3-stable
 jobs:
   build:
     runs-on: ${{ inputs.runner }}
@@ -66,7 +66,7 @@ jobs:
           curl -L -o /tmp/godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_macos.universal.zip"
           unzip -q -o /tmp/godot.zip -d /tmp/godot-bin
           curl -L -o /tmp/templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          TPL="$HOME/Library/Application Support/Godot/export_templates/4.5.stable"
+          TPL="$HOME/Library/Application Support/Godot/export_templates/4.3.stable"
           mkdir -p "$TPL"
           unzip -q -o /tmp/templates.tpz -d /tmp/tpz
           cp -R /tmp/tpz/templates/. "$TPL"/
@@ -75,7 +75,7 @@ jobs:
       - name: Build native monetization plugin
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch 4.5-stable https://github.com/godotengine/godot.git /tmp/godot-src
+          git clone --depth 1 --branch 4.3-stable https://github.com/godotengine/godot.git /tmp/godot-src
           python3 -m pip install --quiet --break-system-packages scons || pip3 install --quiet scons
           SCONS="$(python3 -c 'import sysconfig; print(sysconfig.get_path("scripts"))')/scons"
           [ -x "$SCONS" ] || SCONS="$(command -v scons || echo scons)"
