@@ -1,11 +1,12 @@
-# Grand Vault — Street scanner
+# Grand Vault: Car Scanner
 
 Grand Vault is a native SwiftUI iOS **car scanner**. Point the camera at
 a real vehicle, hold the mint scan button for 1 second to lock, and the
 scanner identifies the vehicle, estimates its base value, stacks every
 bonus it earns (World First, Vice bonus, rarity, streak), and adds the
-total to your garage. Drivers are ranked on the leaderboard by total
-garage value, Daily Bounty credit included. Vehicles that match one of
+total to your garage (Daily Bounty credit included). Live rankings do
+not exist yet, so the leaderboard shows only your real garage — no
+seeded/sample rivals and no invented rank (1.2). Vehicles that match one of
 the 176 fictional **Vice Vehicles** earn a +25% Vice bonus.
 
 - Bundle ID: `com.abdulrahman.grandvault` · iOS 17+ · SwiftUI, no dependencies
@@ -24,8 +25,16 @@ the 176 fictional **Vice Vehicles** earn a +25% Vice bonus.
   (parking-bracket logo, "Grand Vault", "Vice bonus").
 - Garage shows your real scan photos. The Vice Vehicles filter is the
   176-entry catalog (15 categories), locked silhouettes until found.
-- Leaderboard Top 50 ranked list, referral card, tap a driver to see
-  their garage.
+- Leaderboard: your real garage value/scans/models/World First
+  claims and an honest "rankings not live yet" notice; share card.
+- Share trophy card (1.2): ImageRenderer 1080x1350 card (scan photo
+  or silhouette, make/model, value, rarity, garage total) shared
+  from the result card and garage vehicle detail.
+- First-scan guide (1.2): guest-first landing ("Start scanning — no
+  account needed") plus framing/lighting/hold tips on the scanner
+  and in the empty garage until the first real scan.
+- Collection progress (1.2): rarity counts, unique models, World
+  First claims and Vice catalog progress (found/176) in the garage.
 - Vehicle pages show metric specs (kg, hp, Nm, 0–100 km/h, km/h, seats),
   the Vice match, and the full value breakdown.
 - Fair play: the same vehicle can be added once per 90 seconds (checked
@@ -131,8 +140,8 @@ the last 90 seconds has a near-identical photo (Hamming distance
 
 Scanning is camera-only (Abdulrahman's call: photo-library and demo
 scans are cheating) — every scan is a real vehicle in front of the
-camera. A labelled sample garage previews the garage before the
-first real scan.
+camera. The garage starts honestly empty until the first real scan
+(sample garage removed in 1.2).
 
 ## Layout
 
@@ -178,7 +187,7 @@ camera, or use the manual Codemagic workflows (see `codemagic.yaml`).
   client ID in `Info.plist`, and `GOOGLE_CLIENT_IDS` in
   `backend/wrangler.toml` — all filled with the real Grand Vault
   values.
-- Honesty fixes: the leaderboard is labelled a preview with sample
-  rival drivers, the simulated referral credit/link is removed
-  (sharing is plain text), and the sample garage never counts
-  toward garage total, streak, bounties or leaderboard.
+- Honesty fixes: seeded/sample leaderboard rivals and the sample
+  garage were removed (1.2); sharing is a trophy-card image or plain
+  text with no referral-credit promise. Version 1.2; store listing
+  (EN + AR) in `store/listing.md`.
