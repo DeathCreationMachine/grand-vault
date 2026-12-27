@@ -4,10 +4,10 @@ enum SignInProvider: String, Codable {
     case apple, google, email, guest
     var label: String {
         switch self {
-        case .apple: return "Apple sign-in linked"
-        case .google: return "Google sign-in linked"
-        case .email: return "Email account linked"
-        case .guest: return "Guest driver"
+        case .apple: return tr("Apple sign-in linked")
+        case .google: return tr("Google sign-in linked")
+        case .email: return tr("Email account linked")
+        case .guest: return tr("Guest driver")
         }
     }
 }
@@ -94,8 +94,9 @@ struct ScannedVehicle: Identifiable, Codable, Hashable {
     /// call, 2026-12-16.
     var title: String {
         // Offline body-style estimates have no make; the model field
-        // already reads e.g. "Sedan (estimate)".
-        if make.isEmpty { return model }
+        // already reads e.g. "Sedan (estimate)" (stored English,
+        // displayed translated).
+        if make.isEmpty { return tr(model) }
         var parts = [make]
         if !model.isEmpty { parts.append(model) }
         let t = trim.trimmingCharacters(in: .whitespaces)
@@ -114,6 +115,14 @@ struct ScannedVehicle: Identifiable, Codable, Hashable {
             + (streakBonusUSD ?? 0)
     }
     var isVice: Bool { viceID != nil }
+    /// Display rarity: the tier earned at scan time, derived from
+    /// base value for older records that predate the breakdown.
+    var displayRarityTier: String {
+        rarityTier
+            ?? ScoreEngine.rarity(base: valueUSD, category: category).tier
+            ?? "Common"
+    }
+    var isWorldFirst: Bool { (worldFirstBonusUSD ?? 0) > 0 }
     var claimKey: String { "\(make.lowercased())|\(model.lowercased())" }
 }
 
@@ -131,14 +140,6 @@ struct IdentificationResult {
     var isRealVehicle: Bool
     var candidates: [VehicleCatalogEntry] = []
     var sourceNote: String = ""
-}
-
-struct LeaderboardEntry: Identifiable {
-    var id: String { alias }
-    var alias: String
-    var valueUSD: Int
-    var isYou: Bool = false
-    var garage: [ScannedVehicle] = []
 }
 
 // MARK: - Score mechanics
@@ -189,10 +190,13 @@ enum ScoreEngine {
 
     static func streakBannerSubtitle(days: Int) -> String {
         if let next = nextStreakMilestone(days: days) {
-            let noun = next.daysLeft == 1 ? "day" : "days"
-            return "\(next.daysLeft) more \(noun) to +\(next.percent)%"
+            if next.daysLeft == 1 {
+                return trf("1 more day to +%@%", "\(next.percent)")
+            }
+            return trf("%@ more days to +%@%",
+                       "\(next.daysLeft)", "\(next.percent)")
         }
-        return "Max streak bonus +10%"
+        return tr("Max streak bonus +10%")
     }
 
     static func breakdown(base: Int, category: String, isVice: Bool,

@@ -8,10 +8,6 @@ final class AppStore: ObservableObject {
     @Published var garage: [ScannedVehicle] = [] {
         didSet { saveGarage() }
     }
-    /// First-run preview: sample vehicles shown until the first real scan.
-    @Published var showSampleGarage: Bool = true {
-        didSet { UserDefaults.standard.set(showSampleGarage, forKey: "showSampleGarage") }
-    }
     @Published var referralBonusClaimed: Bool = false
 
     // MARK: Streak / bounties / device (2026-12-16 mechanics)
@@ -22,7 +18,7 @@ final class AppStore: ObservableObject {
     @Published var lastScanDayKey: String?
     /// Accumulated Daily Bounty credit (+$1,000 per completed
     /// bounty, once per day per bounty). Included in the garage
-    /// total and leaderboard; never expires.
+    /// total; never expires.
     @Published var bountyCreditUSD: Int = 0
     /// "yyyy-MM-dd|bountyID" keys already credited.
     @Published var creditedBountyKeys: Set<String> = []
@@ -49,9 +45,6 @@ final class AppStore: ObservableObject {
         if let data = UserDefaults.standard.data(forKey: garageKey),
            let decoded = try? JSONDecoder().decode([ScannedVehicle].self, from: data) {
             garage = decoded
-        }
-        if UserDefaults.standard.object(forKey: "showSampleGarage") != nil {
-            showSampleGarage = UserDefaults.standard.bool(forKey: "showSampleGarage")
         }
         referralBonusClaimed = UserDefaults.standard.bool(forKey: "referralBonusClaimed")
         streakDays = UserDefaults.standard.integer(forKey: "streakDays")
@@ -106,15 +99,25 @@ final class AppStore: ObservableObject {
         var id: String { bounty.id }
         let bounty: Bounty
         let progress: Int
+        /// True once today's +$1,000 for this bounty has actually
+        /// been credited to the garage total.
+        let isCredited: Bool
         var isComplete: Bool { progress >= bounty.target }
     }
 
     var todaysBounties: [BountyState] {
         let scans = todaysScans
-        return Bounty.forDay(DayKey.today).map { bounty in
+        let today = DayKey.today
+        return Bounty.forDay(today).map { bounty in
             BountyState(bounty: bounty,
-                        progress: min(bounty.progress(scans), bounty.target))
+                        progress: min(bounty.progress(scans), bounty.target),
+                        isCredited: creditedBountyKeys.contains("\(today)|\(bounty.id)"))
         }
+    }
+
+    /// Bounty credit earned from today's bounties so far.
+    var todaysBountyCreditUSD: Int {
+        todaysBounties.filter { $0.isCredited }.count * Bounty.rewardUSD
     }
 
     var completedBountyCount: Int { todaysBounties.filter { $0.isComplete }.count }
@@ -177,27 +180,49 @@ final class AppStore: ObservableObject {
 
     // MARK: - Garage
 
-    /// Vehicles shown in the garage: real scans, or the labelled sample set
-    /// before the first scan when the preview toggle is on.
+    /// Vehicles shown in the garage: real camera scans only.
+    /// There is no sample/demo garage — an empty garage stays
+    /// honestly empty until the first real scan. (Demo-flagged
+    /// records from older builds/backups are filtered out.)
     var displayedGarage: [ScannedVehicle] {
-        if garage.isEmpty && showSampleGarage { return Self.sampleGarage }
-        return garage
+        garage.filter { !$0.isDemo }
     }
-
-    var isShowingSample: Bool { garage.isEmpty && showSampleGarage }
 
     /// Final totals: vehicle totals (base + earned bonus rows)
-    /// plus accumulated bounty credit.
-    /// Real scans only: sample vehicles never count toward the total,
-    /// the leaderboard, streaks or bounties.
+    /// plus accumulated bounty credit. Real scans only.
     var garageTotalUSD: Int {
-        garage.filter { !$0.isDemo }.reduce(0) { $0 + $1.totalValueUSD } + bountyCreditUSD
+        displayedGarage.reduce(0) { $0 + $1.totalValueUSD } + bountyCreditUSD
     }
-    var realScanCount: Int { garage.filter { !$0.isDemo }.count }
-    var displayedTotalUSD: Int {
-        isShowingSample
-            ? displayedGarage.reduce(0) { $0 + $1.totalValueUSD }
-            : garageTotalUSD
+    var realScanCount: Int { displayedGarage.count }
+    var displayedTotalUSD: Int { garageTotalUSD }
+
+    // MARK: - Collection progress (real scans only)
+
+    /// Distinct make/model pairs collected.
+    var uniqueModelCount: Int {
+        Set(displayedGarage.filter { !$0.make.isEmpty }
+            .map { $0.claimKey }).count
+    }
+
+    /// Scans that earned a World First claim.
+    var worldFirstCount: Int {
+        displayedGarage.filter { $0.isWorldFirst }.count
+    }
+
+    struct RarityCount: Identifiable {
+        var id: String { tier }
+        let tier: String
+        let count: Int
+    }
+
+    /// Counts by rarity tier, always all four tiers in order.
+    var rarityCounts: [RarityCount] {
+        ["Common", "Rare", "Epic", "Legendary"].map { tier in
+            RarityCount(tier: tier,
+                        count: displayedGarage.filter {
+                            $0.displayRarityTier == tier
+                        }.count)
+        }
     }
 
     var foundViceIDs: Set<String> {
@@ -224,7 +249,6 @@ final class AppStore: ObservableObject {
 
     func add(_ vehicle: ScannedVehicle) {
         garage.insert(vehicle, at: 0)
-        if showSampleGarage && !vehicle.isDemo { showSampleGarage = false }
         evaluateBounties()
         onGarageChanged?()
     }
@@ -297,6 +321,19 @@ final class AppStore: ObservableObject {
         return image
     }
 
+    /// Higher-resolution scan photo for the share trophy card.
+    /// Nil when the scan has no photo (the card then shows a
+    /// silhouette — never a stock photo as if it were the scan).
+    func sharePhoto(for vehicle: ScannedVehicle) -> UIImage? {
+        if let name = vehicle.photoFileName {
+            return Self.downsampled(Self.photoURL(name), maxPixel: 1200)
+        }
+        if let bundled = vehicle.bundledPhotoName {
+            return UIImage(named: bundled)
+        }
+        return nil
+    }
+
     private static func downsampled(_ url: URL, maxPixel: Int) -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let options: [CFString: Any] = [
@@ -365,7 +402,6 @@ final class AppStore: ObservableObject {
             saveProfile()
             changed = true
         }
-        if showSampleGarage && !garage.isEmpty { showSampleGarage = false }
         return changed
     }
 
@@ -393,109 +429,26 @@ final class AppStore: ObservableObject {
         bountyCreditUSD = 0
         creditedBountyKeys = []
         referralBonusClaimed = false
-        showSampleGarage = true
         KeychainStore.deleteKey()
         let defaults = UserDefaults.standard
         for key in [profileKey, garageKey, "referralBonusClaimed", "streakDays",
                     "lastScanDayKey", "bountyCreditUSD", "creditedBountyKeys",
-                    "scannerAISettings", "vpicMakesCache", "vpicMakesCacheDate",
+                    "scannerAISettings", "firstScanGuideDismissed",
+                    "vpicMakesCache", "vpicMakesCacheDate",
                     "vpicModelsCache"] {
             defaults.removeObject(forKey: key)
         }
     }
 
-    // MARK: - Sample garage (bundled photos, clearly labelled demo)
-
-    static let sampleGarage: [ScannedVehicle] = [
-        ScannedVehicle(year: 2023, make: "Toyota", model: "Corolla Cross", trim: "LE",
-                       category: "SUVs", colorName: "Silver", valueUSD: 26000,
-                       weightKg: 1450, powerHp: 169, torqueNm: 205, zeroTo100: 9.3,
-                       topSpeedKmh: 180, seats: 5, bundledPhotoName: "DemoSUV",
-                       isDemo: true, confidence: 0.82),
-        ScannedVehicle(year: 2022, make: "Hyundai", model: "Sonata", trim: "SEL",
-                       category: "Sedans", colorName: "Grey", valueUSD: 24000,
-                       weightKg: 1500, powerHp: 191, torqueNm: 245, zeroTo100: 7.9,
-                       topSpeedKmh: 210, seats: 5, bundledPhotoName: "DemoSedan",
-                       isDemo: true, confidence: 0.78)
-    ]
-
-    // MARK: - Leaderboard (seeded Top 50 until a backend exists)
-
-    var leaderboard: [LeaderboardEntry] {
-        var entries = Self.seededDrivers
-        if let profile {
-            entries.append(LeaderboardEntry(alias: profile.alias,
-                                            valueUSD: garageTotalUSD,
-                                            isYou: true, garage: garage))
-        }
-        return entries.sorted { $0.valueUSD > $1.valueUSD }
-    }
-
-    /// Rank with ties sharing a rank. Nil when unranked ($0 garage).
-    func rank(of entry: LeaderboardEntry, in board: [LeaderboardEntry]) -> Int? {
-        guard entry.valueUSD > 0 else { return nil }
-        return board.filter { $0.valueUSD > entry.valueUSD }.count + 1
-    }
-
-    var myRank: Int? {
-        guard let me = leaderboard.first(where: { $0.isYou }) else { return nil }
-        return rank(of: me, in: leaderboard)
-    }
-
-    static let seededDrivers: [LeaderboardEntry] = {
-        // Deterministic rivals: Driver- + 9 hex chars, descending values
-        // from about $31.4M down to about $52k.
-        var rng = SeededRNG(seed: 0xC0FFEE)
-        let hex = Array("0123456789abcdef")
-        var entries: [LeaderboardEntry] = []
-        var previous = Int.max
-        for i in 0..<50 {
-            let alias = "Driver-" + String((0..<9).map { _ in hex[Int(rng.next() % 16)] })
-            let fraction = Double(i) / 49.0
-            let curve = exp(log(31_400_000.0) + (log(52_000.0) - log(31_400_000.0)) * fraction)
-            let jitter = 0.97 + Double(rng.next() % 4) / 100.0
-            var value = Int(curve * jitter)
-            if i == 0 { value = 31_400_000 }
-            if i == 49 { value = 52_000 }
-            value = min(value, previous - 1_000)
-            previous = value
-            entries.append(LeaderboardEntry(alias: alias, valueUSD: value,
-                                            garage: seededGarage(seed: UInt64(i + 7), total: value)))
-        }
-        return entries
-    }()
-
-    private static func seededGarage(seed: UInt64, total: Int) -> [ScannedVehicle] {
-        var rng = SeededRNG(seed: seed &* 2654435761)
-        let pool = VehicleCatalog.all.filter { $0.valueUSD > 60_000 }
-        guard !pool.isEmpty else { return [] }
-        var vehicles: [ScannedVehicle] = []
-        var remaining = total
-        for _ in 0..<6 {
-            let entry = pool[Int(rng.next() % UInt64(pool.count))]
-            let vice = VehicleCatalog.vice(for: entry)
-            let bonus = vice != nil ? entry.valueUSD / 4 : 0
-            vehicles.append(ScannedVehicle(
-                year: entry.midYear, make: entry.make, model: entry.model, trim: "",
-                category: entry.category, colorName: "—", valueUSD: entry.valueUSD,
-                viceBonusUSD: bonus, viceID: entry.viceID, viceName: entry.viceName,
-                weightKg: entry.weightKg, powerHp: entry.powerHp, torqueNm: entry.torqueNm,
-                zeroTo100: entry.zeroTo100, topSpeedKmh: entry.topSpeedKmh,
-                seats: entry.seats, bundledPhotoName: "HeroSports"))
-            remaining -= entry.valueUSD + bonus
-            if remaining <= 0 { break }
-        }
-        return vehicles
-    }
-
     /// Plain share text. There is no live referral program or
     /// referral domain yet, so nothing here promises credit.
     var shareText: String {
-        "Scan cars, grow your garage, climb the leaderboard with Grand Vault. My garage is worth \(Theme.money(garageTotalUSD))."
+        trf("Identify and collect real cars with Grand Vault: Car Scanner. My garage is worth %@.",
+            Theme.money(garageTotalUSD))
     }
 }
 
-/// Small deterministic RNG so seeded rivals are stable between launches.
+/// Small deterministic RNG (daily bounty rotation).
 struct SeededRNG {
     private var state: UInt64
     init(seed: UInt64) { state = seed == 0 ? 1 : seed }

@@ -35,6 +35,8 @@ struct ScanView: View {
     @State private var holdConsumed = false
     @State private var lastRetryAt = Date.distantPast
     @State private var resultExpanded = true
+    @AppStorage("firstScanGuideDismissed")
+    private var firstScanGuideDismissed = false
     @State private var pressStartedAt: Date?
 
     enum ScannerAlert: Identifiable {
@@ -127,21 +129,21 @@ struct ScanView: View {
             switch alert {
             case .cameraUnavailable:
                 return Alert(
-                    title: Text("Camera unavailable"),
-                    message: Text("Grand Vault needs camera access to scan real vehicles. Allow camera access in Settings to scan."),
-                    dismissButton: .default(Text("OK")))
+                    title: Text(tr("Camera unavailable")),
+                    message: Text(tr("Grand Vault needs camera access to scan real vehicles. Allow camera access in Settings to scan.")),
+                    dismissButton: .default(Text(tr("OK"))))
             case .rejected(let reason):
-                return Alert(title: Text("Not a real vehicle"),
+                return Alert(title: Text(tr("Not a real vehicle")),
                              message: Text(reason),
-                             dismissButton: .default(Text("OK")))
+                             dismissButton: .default(Text(tr("OK"))))
             case .cooldown(let seconds):
-                return Alert(title: Text("Already scanned"),
-                             message: Text("Fair play: the same vehicle can be added once per 90 seconds, and that photo looks like the scan you just added. Try again in \(seconds)s, or scan a different vehicle."),
-                             dismissButton: .default(Text("OK")))
+                return Alert(title: Text(tr("Already scanned")),
+                             message: Text(trf("Fair play: the same vehicle can be added once per 90 seconds, and that photo looks like the scan you just added. Try again in %@s, or scan a different vehicle.", "\(seconds)")),
+                             dismissButton: .default(Text(tr("OK"))))
             case .failed(let message):
-                return Alert(title: Text("Scan failed"),
+                return Alert(title: Text(tr("Scan failed")),
                              message: Text(message),
-                             dismissButton: .default(Text("OK")))
+                             dismissButton: .default(Text(tr("OK"))))
             }
         }
     }
@@ -168,10 +170,10 @@ struct ScanView: View {
                         Image(systemName: "video.slash")
                             .font(.system(size: 28, weight: .bold))
                             .foregroundStyle(Theme.cyan)
-                        Text("Camera unavailable")
+                        Text(tr("Camera unavailable"))
                             .font(Theme.display(19, .heavy))
                             .foregroundStyle(Theme.textPrimary)
-                        Text("Allow camera access in Settings to scan")
+                        Text(tr("Allow camera access in Settings to scan"))
                             .font(Theme.font(14))
                             .foregroundStyle(Theme.textSecondary)
                     }
@@ -199,8 +201,11 @@ struct ScanView: View {
             VStack(alignment: .leading, spacing: 12) {
                 topBar
                 bountiesPill
+                if showFirstScanGuide {
+                    firstScanGuide
+                }
                 Spacer(minLength: 0)
-                if phase == .idle {
+                if phase == .idle && !showFirstScanGuide {
                     hintPill
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
@@ -225,7 +230,7 @@ struct ScanView: View {
     /// Alias shown in the top pill, pre-truncated so it always
     /// reads like "Driver-27…" and can never collapse to "...".
     private var pillAlias: String {
-        let alias = store.profile?.alias ?? "Driver"
+        let alias = store.profile?.alias ?? tr("Driver")
         return alias.count > 10 ? String(alias.prefix(9)) + "…" : alias
     }
 
@@ -257,7 +262,7 @@ struct ScanView: View {
                 .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
             }
             .buttonStyle(PressButtonStyle())
-            .accessibilityLabel("Settings, \(store.currentStreak) day streak")
+            .accessibilityLabel(trf("Settings, %@ day streak", "\(store.currentStreak)"))
 
             ShareLink(item: shareText) {
                 Image(systemName: "square.and.arrow.down")
@@ -267,7 +272,7 @@ struct ScanView: View {
                     .background(Circle().fill(Theme.pillBg))
                     .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
             }
-            .accessibilityLabel("Share your garage")
+            .accessibilityLabel(tr("Share your garage"))
             Button { sheet = .help } label: {
                 Image(systemName: "questionmark")
                     .font(.system(size: 17, weight: .heavy))
@@ -277,7 +282,7 @@ struct ScanView: View {
                     .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
             }
             .buttonStyle(PressButtonStyle())
-            .accessibilityLabel("How it works")
+            .accessibilityLabel(tr("How it works"))
         }
     }
 
@@ -289,7 +294,7 @@ struct ScanView: View {
                 Image(systemName: "target")
                     .font(.system(size: 19, weight: .bold))
                     .foregroundStyle(Theme.cyan)
-                Text("Daily Bounties")
+                Text(tr("Daily Bounties"))
                     .font(Theme.font(16, .bold))
                     .foregroundStyle(Theme.textPrimary)
                 Rectangle().fill(Theme.hairline).frame(width: 1, height: 22)
@@ -307,12 +312,56 @@ struct ScanView: View {
             .shadow(color: Theme.cyan.opacity(0.25), radius: 8)
         }
         .buttonStyle(PressButtonStyle())
-        .accessibilityLabel("Daily Bounties, \(store.completedBountyCount) of 3 complete")
+        .accessibilityLabel(trf("Daily Bounties, %@ of 3 complete", "\(store.completedBountyCount)"))
+    }
+
+    /// First-scan success path: shown until the first real scan
+    /// lands (or dismissed). Guides to a real camera scan only —
+    /// no demo, no photo-library shortcut.
+    private var showFirstScanGuide: Bool {
+        phase == .idle && store.realScanCount == 0
+            && !firstScanGuideDismissed && !cameraUnavailable
+    }
+
+    private var firstScanGuide: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "camera.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Theme.mint)
+                Text(tr("Your first scan"))
+                    .font(Theme.display(18, .heavy))
+                    .tracking(L10n.tracking(-0.5))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+                Button { firstScanGuideDismissed = true } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .heavy))
+                        .foregroundStyle(Theme.textMuted)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Theme.raised))
+                }
+                .buttonStyle(PressButtonStyle())
+                .accessibilityLabel(tr("Dismiss guide"))
+            }
+            Text(tr("Point the camera at a real car near you. We identify the make and model and add its value to your garage."))
+                .font(Theme.font(14))
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            FirstScanTips(compact: true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.cardRadius)
+            .fill(Theme.navyCard.opacity(0.94)))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius)
+            .stroke(Theme.mint.opacity(0.55), lineWidth: 1.2))
+        .shadow(color: Color.black.opacity(0.45), radius: 14)
     }
 
     private var hintPill: some View {
-        Text(cameraUnavailable ? "Camera unavailable"
-                               : "Frame the whole vehicle")
+        Text(cameraUnavailable ? tr("Camera unavailable")
+                               : tr("Frame the whole vehicle"))
             .font(Theme.font(13, .bold))
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
@@ -411,7 +460,7 @@ struct ScanView: View {
                 Image(systemName: "checkmark.circle")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(Theme.mint)
-                Text("Added to garage")
+                Text(tr("Added to garage"))
                     .font(Theme.font(16, .bold))
                     .foregroundStyle(Theme.mint)
                     .lineLimit(1)
@@ -428,12 +477,12 @@ struct ScanView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PressButtonStyle())
-                .accessibilityLabel("Dismiss result")
+                .accessibilityLabel(tr("Dismiss result"))
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(vehicle.shortTitle)
                     .font(Theme.display(23, .heavy))
-                    .tracking(-0.5)
+                    .tracking(L10n.tracking(-0.5))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.6)
@@ -441,7 +490,7 @@ struct ScanView: View {
                 Spacer(minLength: 6)
                 Text("+" + Theme.money(vehicle.totalValueUSD))
                     .font(Theme.display(30, .heavy))
-                    .tracking(-1)
+                    .tracking(L10n.tracking(-1))
                     .foregroundStyle(Theme.mint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)
@@ -462,11 +511,11 @@ struct ScanView: View {
             }
 
             HStack(spacing: 10) {
-                Button("Not this vehicle?") { showCorrection = true }
+                Button(tr("Not this vehicle?")) { showCorrection = true }
                     .font(Theme.font(14, .bold))
                     .foregroundStyle(Theme.cyan)
                 Spacer()
-                Text(vehicle.category)
+                Text(tr(vehicle.category))
                     .font(Theme.font(13, .bold))
                     .foregroundStyle(Theme.textMuted)
                 Button {
@@ -479,14 +528,39 @@ struct ScanView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PressButtonStyle())
-                .accessibilityLabel("Collapse result")
+                .accessibilityLabel(tr("Collapse result"))
+            }
+            HStack(spacing: 10) {
+                ShareTrophyButton(vehicle: vehicle, compact: true)
+                Spacer(minLength: 4)
+                Button { sheet = .bounties } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "target")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Theme.cyan)
+                        Text(trf("Bounties %@/3",
+                                 "\(store.completedBountyCount)"))
+                            .font(Theme.font(14, .bold))
+                            .foregroundStyle(Theme.textPrimary)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .background(RoundedRectangle(
+                        cornerRadius: Theme.controlRadius).fill(Theme.raised))
+                    .overlay(RoundedRectangle(
+                        cornerRadius: Theme.controlRadius)
+                        .stroke(Theme.cyan.opacity(0.5), lineWidth: 1))
+                }
+                .buttonStyle(PressButtonStyle())
+                .accessibilityLabel(trf("Daily Bounties, %@ of 3 complete",
+                                        "\(store.completedBountyCount)"))
             }
             // Only the offline-estimate honesty note rides on the
             // card; full source detail lives on the vehicle page.
             if let sourceNote = vehicle.sourceNote,
                sourceNote.lowercased().contains("offline")
                 || sourceNote.lowercased().contains("estimate") {
-                Text(sourceNote)
+                Text(L10n.sourceNote(sourceNote))
                     .font(Theme.font(12, .semibold))
                     .foregroundStyle(Theme.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -504,7 +578,7 @@ struct ScanView: View {
                     Image(systemName: "checkmark.circle")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(Theme.mint)
-                    Text("Added to garage")
+                    Text(tr("Added to garage"))
                         .font(Theme.font(16, .bold))
                         .foregroundStyle(Theme.mint)
                         .lineLimit(1)
@@ -513,7 +587,7 @@ struct ScanView: View {
                 }
                 Text(vehicle.shortTitle)
                     .font(Theme.display(22, .heavy))
-                    .tracking(-0.5)
+                    .tracking(L10n.tracking(-0.5))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -522,7 +596,7 @@ struct ScanView: View {
             Spacer(minLength: 6)
             Text("+" + Theme.money(vehicle.totalValueUSD))
                 .font(Theme.display(30, .heavy))
-                .tracking(-1)
+                .tracking(L10n.tracking(-1))
                 .foregroundStyle(Theme.mintDim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -639,7 +713,7 @@ struct ScanView: View {
         case .result:
             return "100%"
         case .idle:
-            return cameraUnavailable ? "Tap to retry" : "Hold to scan"
+            return cameraUnavailable ? tr("Tap to retry") : tr("Hold to scan")
         }
     }
 
@@ -716,7 +790,7 @@ struct ScanView: View {
                     await identify(image: image)
                 } else {
                     phase = .idle
-                    alert = .failed("The camera could not capture a photo. Try again.")
+                    alert = .failed(tr("The camera could not capture a photo. Try again."))
                 }
             }
         }
@@ -933,47 +1007,96 @@ struct BountiesSheet: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) var dismiss
 
+    /// Time until the bounties rotate at local midnight.
+    private var resetText: String {
+        let now = Date()
+        let midnight = Calendar.current.startOfDay(for: now)
+            .addingTimeInterval(24 * 60 * 60)
+        let seconds = max(Int(midnight.timeIntervalSince(now)), 0)
+        let hours = seconds / 3600
+        let minutes = (seconds % 3600) / 60
+        if hours > 0 {
+            return trf("New bounties in %@h %@m, at midnight local time.",
+                       "\(hours)", "\(minutes)")
+        }
+        return trf("New bounties in %@m, at midnight local time.",
+                   "\(minutes)")
+    }
+
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             VStack(spacing: 0) {
-                SheetHeader(title: "Daily Bounties",
+                SheetHeader(title: tr("Daily Bounties"),
                             trailing: "\(store.completedBountyCount)/3") { dismiss() }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("Three bounties a day. Each one you complete adds +$1,000 bounty credit to your garage total.")
+                        Text(tr("Three bounties a day. Each one you complete adds +$1,000 bounty credit to your garage total."))
                             .font(Theme.font(14))
                             .foregroundStyle(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        summaryCard
 
                         ForEach(store.todaysBounties) { state in
                             bountyRow(state)
                         }
 
-                        if store.bountyCreditUSD > 0 {
-                            HStack {
-                                Image(systemName: "target")
-                                    .foregroundStyle(Theme.gold)
-                                Text("Bounty credit earned so far")
-                                    .font(Theme.font(15, .bold))
-                                    .foregroundStyle(Theme.textPrimary)
-                                Spacer()
-                                Text("+" + Theme.money(store.bountyCreditUSD))
-                                    .font(Theme.display(18, .heavy))
-                                    .foregroundStyle(Theme.gold)
-                            }
-                            .padding(16)
-                            .cardSurface()
-                        }
-
-                        Text("Bounties reset at midnight local time. Credit is credited once per bounty per day, stays in your garage total, and counts on the leaderboard.")
+                        Text(tr("Only real camera scans today count. Credit is added once per bounty per day, stays in your garage total, and never expires."))
                             .font(Theme.font(13))
                             .foregroundStyle(Theme.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(resetText)
+                            .font(Theme.font(13, .bold))
+                            .foregroundStyle(Theme.cyan)
                     }
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, 32)
                 }
             }
         }
+    }
+
+    private var summaryCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(trf("%@ of 3 complete today",
+                         "\(store.completedBountyCount)"))
+                    .font(Theme.display(18, .heavy))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+                Text("+" + Theme.money(store.todaysBountyCreditUSD))
+                    .font(Theme.display(20, .heavy))
+                    .foregroundStyle(Theme.gold)
+            }
+            ProgressBar(fraction: Double(store.completedBountyCount) / 3,
+                        color: Theme.cyan)
+            HStack {
+                Text(tr("Earned today"))
+                    .font(Theme.font(13, .bold))
+                    .foregroundStyle(Theme.textMuted)
+                Spacer()
+                if store.completedBountyCount < 3 {
+                    Text(trf("%@ still to earn today",
+                             Theme.money((3 - store.completedBountyCount)
+                                         * Bounty.rewardUSD)))
+                        .font(Theme.font(13, .bold))
+                        .foregroundStyle(Theme.mint)
+                } else {
+                    Text(tr("All of today's credit earned"))
+                        .font(Theme.font(13, .bold))
+                        .foregroundStyle(Theme.mint)
+                }
+            }
+            if store.bountyCreditUSD > store.todaysBountyCreditUSD {
+                Text(trf("Bounty credit earned so far: +%@",
+                         Theme.money(store.bountyCreditUSD)))
+                    .font(Theme.font(13))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .padding(16)
+        .cardSurface()
     }
 
     private func bountyRow(_ state: AppStore.BountyState) -> some View {
@@ -986,29 +1109,35 @@ struct BountiesSheet: View {
                     .foregroundStyle(state.isComplete ? Theme.onPrimary : Theme.cyan)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(state.bounty.title)
+                Text(tr(state.bounty.title))
                     .font(Theme.font(16, .bold))
                     .foregroundStyle(Theme.textPrimary)
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.raised)
-                        Capsule().fill(LinearGradient(
-                            colors: [Theme.cyan, Theme.mint],
-                            startPoint: .leading, endPoint: .trailing))
-                            .frame(width: geo.size.width
-                                   * CGFloat(state.progress) / CGFloat(state.bounty.target))
-                    }
-                }
-                .frame(height: 6)
-                Text("\(state.progress)/\(state.bounty.target)")
+                    .fixedSize(horizontal: false, vertical: true)
+                ProgressBar(fraction: Double(state.progress)
+                            / Double(max(state.bounty.target, 1)),
+                            color: Theme.cyan)
+                Text(state.isComplete
+                     ? (state.isCredited
+                        ? trf("Complete · +%@ credited to your garage",
+                              Theme.money(Bounty.rewardUSD))
+                        : tr("Complete"))
+                     : trf("%@ of %@ · scan to earn +%@",
+                           "\(state.progress)", "\(state.bounty.target)",
+                           Theme.money(Bounty.rewardUSD)))
                     .font(Theme.font(13, .bold))
-                    .foregroundStyle(Theme.cyan)
+                    .foregroundStyle(state.isComplete ? Theme.mint : Theme.cyan)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
-            Text(state.isComplete ? "+\(Theme.money(Bounty.rewardUSD))"
-                                  : Theme.money(Bounty.rewardUSD))
-                .font(Theme.display(17, .heavy))
-                .foregroundStyle(state.isComplete ? Theme.mint : Theme.gold)
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("+" + Theme.money(Bounty.rewardUSD))
+                    .font(Theme.display(17, .heavy))
+                    .foregroundStyle(state.isComplete ? Theme.mint : Theme.gold)
+                    .lineLimit(1)
+                Text(tr("credit"))
+                    .font(Theme.font(11, .bold))
+                    .foregroundStyle(Theme.textMuted)
+            }
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
@@ -1018,7 +1147,6 @@ struct BountiesSheet: View {
         .shadow(color: state.isComplete ? Theme.mint.opacity(0.15) : .clear, radius: 8)
     }
 }
-
 
 // MARK: - Correction picker
 
@@ -1091,8 +1219,8 @@ struct CorrectionSheet: View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             VStack(spacing: 0) {
-                SheetHeader(title: "Not this vehicle?") { dismiss() }
-                Text("Pick the correct vehicle. Your photo and scan date stay the same.")
+                SheetHeader(title: tr("Not this vehicle?")) { dismiss() }
+                Text(tr("Pick the correct vehicle. Your photo and scan date stay the same."))
                     .font(Theme.font(13))
                     .foregroundStyle(Theme.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1101,7 +1229,7 @@ struct CorrectionSheet: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(Theme.cyan)
-                    TextField(selectedMake == nil ? "Search make or model" : "Search model",
+                    TextField(selectedMake == nil ? tr("Search make or model") : tr("Search model"),
                               text: $query)
                         .foregroundStyle(Theme.textPrimary)
                         .autocorrectionDisabled()
@@ -1152,7 +1280,7 @@ struct CorrectionSheet: View {
     @ViewBuilder
     private var makeList: some View {
         if !quickPicks.isEmpty {
-            sectionLabel("Quick picks")
+            sectionLabel(tr("Quick picks"))
             ForEach(quickPicks) { entry in
                 Button { onPickCatalog(entry) } label: {
                     HStack {
@@ -1160,7 +1288,7 @@ struct CorrectionSheet: View {
                             Text(entry.displayName)
                                 .font(Theme.font(15, .bold))
                                 .foregroundStyle(Theme.textPrimary)
-                            Text(entry.category)
+                            Text(tr(entry.category))
                                 .font(Theme.mono(12))
                                 .foregroundStyle(Theme.textMuted)
                         }
@@ -1182,7 +1310,7 @@ struct CorrectionSheet: View {
             }
         }
 
-        sectionLabel("All makes")
+        sectionLabel(tr("All makes"))
         Text(makesNote)
             .font(Theme.font(13))
             .foregroundStyle(Theme.textMuted)
@@ -1210,7 +1338,7 @@ struct CorrectionSheet: View {
             Divider().background(Theme.hairline).padding(.leading, 20)
         }
         if visibleMakes.isEmpty && trimmedQuery.isEmpty == false {
-            Text("No makes match that search.")
+            Text(tr("No makes match that search."))
                 .font(Theme.font(14))
                 .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1220,12 +1348,12 @@ struct CorrectionSheet: View {
 
     private var makesNote: String {
         if makesFailed {
-            return "Could not load the full car database. Showing bundled makes — check your connection and reopen to search every make."
+            return tr("Could not load the full car database. Showing bundled makes — check your connection and reopen to search every make.")
         }
         if !makesLoaded {
-            return "Loading the free NHTSA car database…"
+            return tr("Loading the free NHTSA car database…")
         }
-        return "Search to browse every make in the free NHTSA car database, then pick the model."
+        return tr("Search to browse every make in the free NHTSA car database, then pick the model.")
     }
 
     // MARK: Models for one make
@@ -1239,7 +1367,7 @@ struct CorrectionSheet: View {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 13, weight: .regular))
-                Text("All makes")
+                Text(tr("All makes"))
                     .font(Theme.font(14))
             }
             .foregroundStyle(Theme.textSecondary)
@@ -1260,17 +1388,17 @@ struct CorrectionSheet: View {
         Divider().background(Theme.hairline).padding(.leading, 20)
 
         if modelsLoading {
-            Text("Loading models…")
+            Text(tr("Loading models…"))
                 .font(Theme.font(14))
                 .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
         } else if modelsFailed {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Could not load models for this make. Check your connection and try again.")
+                Text(tr("Could not load models for this make. Check your connection and try again."))
                     .font(Theme.font(14))
                     .foregroundStyle(Theme.textSecondary)
-                Button("Try again") {
+                Button(tr("Try again")) {
                     let retry = selectedMake
                     selectedMake = nil
                     DispatchQueue.main.async { selectedMake = retry }
@@ -1281,13 +1409,13 @@ struct CorrectionSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
         } else if models.isEmpty {
-            Text("No models are listed for this make in the database. Go back and try another make, or use a quick pick.")
+            Text(tr("No models are listed for this make in the database. Go back and try another make, or use a quick pick."))
                 .font(Theme.font(14))
                 .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
         } else if visibleModels.isEmpty {
-            Text("No models match that search.")
+            Text(tr("No models match that search."))
                 .font(Theme.font(14))
                 .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1338,18 +1466,18 @@ struct HelpSheet: View {
         ("Keep your streak alive",
          "Scan on consecutive days to build a streak. At 3 days every scan earns +2% of base value, 7 days +5%, and 14 days +10%. Miss a day and the streak resets."),
         ("Camera only",
-         "Every scan is a real vehicle in front of your camera — there is no photo-library or demo scanning. The sample garage is a labelled preview and never adds to your garage total, streak, bounties or leaderboard."),
+         "Every scan is a real vehicle in front of your camera — there is no photo-library or demo scanning, and your garage starts honestly empty until your first real scan."),
         ("Daily Bounties",
          "Three bounties rotate every day — tap the Daily Bounties pill on the scanner. Each completed bounty adds +$1,000 bounty credit to your garage total."),
-        ("Climb the leaderboard",
-         "Drivers are ranked by total garage value, bounty credit included. The leaderboard is a preview with sample rival drivers until live rankings launch.")
+        ("Share your trophy",
+         "After a scan, tap Share trophy card to post your scan photo, value and rarity. Live rankings are not here yet, so the leaderboard shows only your real garage — no invented rivals. World First claims are checked by our service when you scan.")
     ]
 
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             VStack(spacing: 0) {
-                SheetHeader(title: "How it works") { dismiss() }
+                SheetHeader(title: tr("How it works")) { dismiss() }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
@@ -1361,20 +1489,20 @@ struct HelpSheet: View {
                                     .background(Circle().fill(Theme.mint))
                                     .shadow(color: Theme.mint.opacity(0.2), radius: 5)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(step.0)
+                                    Text(tr(step.0))
                                         .font(Theme.font(17, .bold))
                                         .foregroundStyle(Theme.textPrimary)
-                                    Text(step.1)
+                                    Text(tr(step.1))
                                         .font(Theme.font(14))
                                         .foregroundStyle(Theme.textSecondary)
                                 }
                             }
                         }
                         Divider().background(Theme.hairline)
-                        Text("Fair play")
+                        Text(tr("Fair play"))
                             .font(Theme.font(17, .bold))
                             .foregroundStyle(Theme.textPrimary)
-                        Text("The same vehicle can be added once per 90 seconds. Screens, prints, toys and scale models do not count — only real vehicles in public. Never scan while driving.")
+                        Text(tr("The same vehicle can be added once per 90 seconds. Screens, prints, toys and scale models do not count — only real vehicles in public. Never scan while driving."))
                             .font(Theme.font(14))
                             .foregroundStyle(Theme.textSecondary)
                     }

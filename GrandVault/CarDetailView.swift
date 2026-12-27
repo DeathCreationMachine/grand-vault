@@ -31,39 +31,37 @@ struct VehicleDetailSheet: View {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(vehicle.title)
                             .font(Theme.display(27, .heavy))
-                            .tracking(-0.5)
+                            .tracking(L10n.tracking(-0.5))
                             .foregroundStyle(Theme.textPrimary)
                         HStack(spacing: 12) {
                             CategoryLabel(category: vehicle.category)
-                            if vehicle.isDemo {
-                                Text("Sample vehicle")
-                                    .font(Theme.font(13, .bold))
-                                    .foregroundStyle(Theme.gold)
-                            }
+                            Text(trf("%@ rarity", tr(vehicle.displayRarityTier)))
+                                .font(Theme.font(13, .bold))
+                                .foregroundStyle(Theme.goldPale)
                             if !vehicle.colorName.isEmpty && vehicle.colorName != "—" {
-                                Text(vehicle.colorName)
+                                Text(tr(vehicle.colorName))
                                     .font(Theme.font(13))
                                     .foregroundStyle(Theme.textSecondary)
                             }
                         }
 
                         if let sourceNote = vehicle.sourceNote, !sourceNote.isEmpty {
-                            Text(sourceNote)
+                            Text(L10n.sourceNote(sourceNote))
                                 .font(Theme.font(13))
                                 .foregroundStyle(Theme.textMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
-                        Text("Typical specs for this vehicle — estimates, not exact trim data.")
+                        Text(tr("Typical specs for this vehicle — estimates, not exact trim data."))
                             .font(Theme.font(12, .bold))
                             .foregroundStyle(Theme.textMuted)
                         VStack(spacing: 0) {
-                            statRow("Curb weight", "\(vehicle.weightKg) kg")
-                            statRow("Power", "\(vehicle.powerHp) hp")
-                            statRow("Torque", "\(vehicle.torqueNm) Nm")
-                            statRow("0–100 km/h", String(format: "%.1f s", vehicle.zeroTo100))
-                            statRow("Top speed", "\(vehicle.topSpeedKmh) km/h")
-                            statRow("Seats", "\(vehicle.seats)")
+                            statRow(tr("Curb weight"), trf("%@ kg", "\(vehicle.weightKg)"))
+                            statRow(tr("Power"), trf("%@ hp", "\(vehicle.powerHp)"))
+                            statRow(tr("Torque"), trf("%@ Nm", "\(vehicle.torqueNm)"))
+                            statRow(tr("0–100 km/h"), String(format: "%.1f s", vehicle.zeroTo100))
+                            statRow(tr("Top speed"), trf("%@ km/h", "\(vehicle.topSpeedKmh)"))
+                            statRow(tr("Seats"), "\(vehicle.seats)")
                         }
 
                         if let vice {
@@ -76,7 +74,7 @@ struct VehicleDetailSheet: View {
                                         Text(vice.fictionalName)
                                             .font(Theme.font(16, .bold))
                                             .foregroundStyle(Theme.textPrimary)
-                                        Text("Vice vehicle · +25% bonus")
+                                        Text(tr("Vice vehicle · +25% bonus"))
                                             .font(Theme.font(13))
                                             .foregroundStyle(Theme.textSecondary)
                                     }
@@ -96,19 +94,19 @@ struct VehicleDetailSheet: View {
                         Divider().background(Theme.hairline)
 
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Value breakdown")
+                            Text(tr("Value breakdown"))
                                 .font(Theme.display(18, .heavy))
                                 .foregroundStyle(Theme.textPrimary)
                             BreakdownRows(vehicle: vehicle)
                             Rectangle().fill(Theme.hairline).frame(height: 1)
                             HStack(alignment: .firstTextBaseline) {
-                                Text("Vehicle value")
+                                Text(tr("Vehicle value"))
                                     .font(Theme.font(15, .bold))
                                     .foregroundStyle(Theme.textSecondary)
                                 Spacer()
                                 Text(Theme.money(vehicle.totalValueUSD))
                                     .font(Theme.display(30, .heavy))
-                                    .tracking(-0.5)
+                                    .tracking(L10n.tracking(-0.5))
                                     .foregroundStyle(Theme.mint)
                                     .shadow(color: Theme.mint.opacity(0.2), radius: 6)
                             }
@@ -120,20 +118,21 @@ struct VehicleDetailSheet: View {
                             StreakBanner(days: days)
                         }
 
-                        if isOwn {
-                            Text(vehicle.isDemo ? "Sample vehicle — does not count toward your garage total" : "In your garage")
+                        if isOwn && !vehicle.isDemo {
+                            ShareTrophyButton(vehicle: vehicle)
+                            Text(tr("In your garage"))
                                 .font(Theme.mono(13))
                                 .foregroundStyle(Theme.textMuted)
                         }
 
-                        PrimaryButton(title: "Back to garage") { dismiss() }
+                        PrimaryButton(title: tr("Back to garage")) { dismiss() }
                             .padding(.top, 8)
 
-                        if isOwn {
+                        if isOwn && !vehicle.isDemo {
                             Button(role: .destructive) {
                                 confirmDelete = true
                             } label: {
-                                Text("Delete this scan")
+                                Text(tr("Delete this scan"))
                                     .font(Theme.font(14))
                                     .foregroundStyle(Theme.danger)
                                     .frame(maxWidth: .infinity)
@@ -152,15 +151,15 @@ struct VehicleDetailSheet: View {
                 }
             }
         }
-        .confirmationDialog("Delete this scan?", isPresented: $confirmDelete,
+        .confirmationDialog(tr("Delete this scan?"), isPresented: $confirmDelete,
                             titleVisibility: .visible) {
-            Button("Delete scan", role: .destructive) {
+            Button(tr("Delete scan"), role: .destructive) {
                 store.delete(vehicle)
                 dismiss()
             }
-            Button("Cancel", role: .cancel) {}
+            Button(tr("Cancel"), role: .cancel) {}
         } message: {
-            Text("The vehicle and its photo will be removed from your garage.")
+            Text(tr("The vehicle and its photo will be removed from your garage."))
         }
     }
 

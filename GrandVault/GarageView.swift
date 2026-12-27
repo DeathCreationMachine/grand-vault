@@ -1,13 +1,16 @@
 import SwiftUI
 
-/// Garage sheet: header + total, All / Vice Vehicles filters.
-/// All = your scanned vehicles with their real scan photos.
+/// Garage sheet: header + total, collection progress,
+/// All / Vice Vehicles filters. All = your scanned vehicles with
+/// their real scan photos (honestly empty before the first scan).
 /// Vice Vehicles = the 176-entry catalog, locked until found.
 struct GarageSheet: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) var dismiss
     /// True when shown as the Garage tab (no close button, banner slot).
     var embedded: Bool = false
+    /// Lets the empty-state CTA jump straight to the scanner.
+    var selectedTab: Binding<AppTab>?
     @State private var filter: Filter = .all
     @State private var selectedVehicle: ScannedVehicle?
     @State private var previewVice: ViceVehicle?
@@ -21,13 +24,12 @@ struct GarageSheet: View {
             VStack(spacing: 0) {
                 if embedded {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("Garage")
+                        Text(tr("Garage"))
                             .font(Theme.display(28, .heavy))
-                            .tracking(-0.5)
+                            .tracking(L10n.tracking(-0.5))
                             .foregroundStyle(Theme.textPrimary)
                         Spacer()
-                        Text(store.isShowingSample ? "Sample"
-                             : Theme.money(store.displayedTotalUSD))
+                        Text(Theme.money(store.displayedTotalUSD))
                             .font(Theme.display(19, .heavy))
                             .foregroundStyle(Theme.mint)
                     }
@@ -35,30 +37,30 @@ struct GarageSheet: View {
                     .padding(.top, 16)
                     .padding(.bottom, 12)
                 } else {
-                    SheetHeader(title: "Garage",
+                    SheetHeader(title: tr("Garage"),
                                 trailing: Theme.money(store.displayedTotalUSD)) { dismiss() }
                 }
                 HStack(spacing: 12) {
-                    FilterButton(title: "All", selected: filter == .all) { filter = .all }
-                    FilterButton(title: "Vice Vehicles", selected: filter == .vice) { filter = .vice }
+                    FilterButton(title: tr("All"), selected: filter == .all) { filter = .all }
+                    FilterButton(title: tr("Vice Vehicles"), selected: filter == .vice) { filter = .vice }
                     Spacer()
                 }
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.bottom, 12)
 
-                if store.bountyCreditUSD > 0 && !store.isShowingSample {
+                if store.bountyCreditUSD > 0 {
                     HStack(spacing: 8) {
                         Image(systemName: "target")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(Theme.gold)
-                        Text("Bounty credit")
+                        Text(tr("Bounty credit"))
                             .font(Theme.font(14, .bold))
                             .foregroundStyle(Theme.textSecondary)
                         Spacer()
                         Text("+" + Theme.money(store.bountyCreditUSD))
                             .font(Theme.display(16, .heavy))
                             .foregroundStyle(Theme.gold)
-                        Text("included in total")
+                        Text(tr("included in total"))
                             .font(Theme.font(12, .bold))
                             .foregroundStyle(Theme.textMuted)
                     }
@@ -82,7 +84,7 @@ struct GarageSheet: View {
             }
         }
         .sheet(item: $selectedVehicle) { vehicle in
-            VehicleDetailSheet(vehicle: vehicle, isOwn: !store.isShowingSample)
+            VehicleDetailSheet(vehicle: vehicle, isOwn: true)
                 .environmentObject(store)
                 .presentationDragIndicator(.hidden)
         }
@@ -101,35 +103,31 @@ struct GarageSheet: View {
     private var allGrid: some View {
         Group {
             if store.displayedGarage.isEmpty {
-                VStack(spacing: 20) {
-                    Spacer()
-                    Text("Your garage is empty.\nHold the scan button for 1 second on a real vehicle to add it here.")
-                        .font(Theme.font(15))
-                        .foregroundStyle(Theme.textSecondary)
-                        .multilineTextAlignment(.center)
-                    PrimaryButton(title: "Start scanning") { if !embedded { dismiss() } }
-                        .frame(width: 224)
-                    Spacer()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Image(systemName: "door.garage.closed")
+                            .font(.system(size: 36, weight: .bold))
+                            .foregroundStyle(Theme.mint)
+                        Text(tr("Your garage is empty"))
+                            .font(Theme.display(24, .heavy))
+                            .tracking(L10n.tracking(-0.5))
+                            .foregroundStyle(Theme.textPrimary)
+                        Text(tr("Scan a real car with your camera and it lands here with its photo, value and rarity. No account needed."))
+                            .font(Theme.font(15))
+                            .foregroundStyle(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        FirstScanTips()
+                        PrimaryButton(title: tr("Start scanning")) { goScan() }
+                    }
+                    .padding(.horizontal, Theme.pagePadding)
+                    .padding(.top, 12)
+                    .padding(.bottom, Theme.tabClearance + 16)
                 }
-                .padding(.horizontal, 32)
             } else {
                 ScrollView {
-                    if store.isShowingSample {
-                        HStack(spacing: 8) {
-                            Image(systemName: "eye")
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundStyle(Theme.cyan)
-                            Text("Sample garage preview. Scan a real vehicle to start yours")
-                                .font(Theme.font(13))
-                                .foregroundStyle(Theme.textSecondary)
-                            Spacer()
-                            Button("Hide") { store.showSampleGarage = false }
-                                .font(Theme.font(13, .bold))
-                                .foregroundStyle(Theme.mint)
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 12)
-                    }
+                    CollectionProgressCard()
+                        .padding(.horizontal, Theme.pagePadding)
+                        .padding(.bottom, 16)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 16),
                                         GridItem(.flexible(), spacing: 16)], spacing: 20) {
                         ForEach(store.displayedGarage) { vehicle in
@@ -146,29 +144,37 @@ struct GarageSheet: View {
         }
     }
 
+    private func goScan() {
+        if let selectedTab {
+            selectedTab.wrappedValue = .scanner
+        } else if !embedded {
+            dismiss()
+        }
+    }
+
     // MARK: Vice catalog
 
     private var viceCatalog: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Vice Vehicles")
+                    Text(tr("Vice Vehicles"))
                         .font(Theme.display(19, .heavy))
                         .foregroundStyle(Theme.textPrimary)
-                    Text("\(store.foundViceIDs.count)/176 found")
+                    Text(trf("%@/%@ found", "\(store.foundViceIDs.count)", "\(ViceCatalog.all.count)"))
                         .font(Theme.font(13, .bold))
                         .foregroundStyle(Theme.pink)
                 }
                 Spacer()
                 Menu {
                     ForEach(ViceCatalog.categories, id: \.name) { category in
-                        Button("\(category.name) (\(category.count))") {
+                        Button(trf("%@ (%@)", tr(category.name), "\(category.count)")) {
                             jumpCategory = category.name
                         }
                     }
                 } label: {
                     HStack(spacing: 8) {
-                        Text("Category")
+                        Text(tr("Category"))
                             .font(Theme.font(14, .bold))
                         Image(systemName: "chevron.down")
                             .font(.system(size: 12, weight: .regular))
@@ -183,7 +189,12 @@ struct GarageSheet: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 12)
+            .padding(.bottom, 8)
+            ProgressBar(fraction: Double(store.foundViceIDs.count)
+                        / Double(max(ViceCatalog.all.count, 1)),
+                        color: Theme.pink)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -204,7 +215,7 @@ struct GarageSheet: View {
                                 .padding(.bottom, Theme.tabClearance + 16)
                             } header: {
                                 HStack {
-                                    Text(category.name)
+                                    Text(tr(category.name))
                                         .font(Theme.font(16, .bold))
                                         .foregroundStyle(Theme.textPrimary)
                                     Text("\(ViceCatalog.all.filter { $0.category == category.name && store.foundViceIDs.contains($0.id) }.count)/\(category.count)")
@@ -249,22 +260,22 @@ struct GarageCard: View {
                 // Reserve two title lines so every card in a row
                 // lines up regardless of name length.
                 .frame(height: 38, alignment: .topLeading)
-            Text(vehicle.category + (vehicle.isDemo ? " · Sample" : ""))
+            Text(tr(vehicle.category))
                 .font(Theme.font(13, .bold))
                 .foregroundStyle(Theme.cyan)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(Theme.money(vehicle.totalValueUSD))
                 .font(Theme.display(18, .heavy))
-                .tracking(-0.5)
+                .tracking(L10n.tracking(-0.5))
                 .foregroundStyle(Theme.mint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             if vehicle.viceBonusUSD > 0 {
                 ViceBonusText(bonusUSD: vehicle.viceBonusUSD)
             }
-            if let tier = vehicle.rarityTier {
-                Text("\(tier) rarity")
+            if vehicle.displayRarityTier != "Common" {
+                Text(trf("%@ rarity", tr(vehicle.displayRarityTier)))
                     .font(Theme.font(12, .bold))
                     .foregroundStyle(Theme.goldPale)
                     .lineLimit(1)
@@ -353,7 +364,7 @@ struct VicePreviewOverlay: View {
                     HStack(spacing: 8) {
                         CategoryLabel(category: vice.category)
                         if foundVehicle == nil {
-                            Label("Not found yet", systemImage: "lock")
+                            Label(tr("Not found yet"), systemImage: "lock")
                                 .font(Theme.font(13))
                                 .foregroundStyle(Theme.textMuted)
                         }
@@ -362,22 +373,22 @@ struct VicePreviewOverlay: View {
                     if let found = foundVehicle {
                         Divider().background(Theme.hairline).padding(.vertical, 8)
                         HStack {
-                            Text("Garage value").foregroundStyle(Theme.textSecondary)
+                            Text(tr("Garage value")).foregroundStyle(Theme.textSecondary)
                             Spacer()
                             Text(Theme.money(found.totalValueUSD))
                                 .font(Theme.display(18, .heavy))
                                 .foregroundStyle(Theme.mint)
                         }
                         HStack {
-                            Text("Status").foregroundStyle(Theme.textSecondary)
+                            Text(tr("Status")).foregroundStyle(Theme.textSecondary)
                             Spacer()
-                            Text("In your garage")
+                            Text(tr("In your garage"))
                                 .font(Theme.font(13, .bold))
                                 .foregroundStyle(Theme.mint)
                         }
                         .font(Theme.font(14))
                     } else {
-                        Text("Scan a \(vice.realName) to add this Vice vehicle to your garage with a +25% bonus.")
+                        Text(trf("Scan a %@ to add this Vice vehicle to your garage with a +25% bonus.", vice.realName))
                             .font(Theme.font(14))
                             .foregroundStyle(Theme.textSecondary)
                             .padding(.top, 8)
@@ -392,6 +403,159 @@ struct VicePreviewOverlay: View {
                 .stroke(Theme.cyan.opacity(0.5), lineWidth: 1.5))
             .shadow(color: Color.black.opacity(0.45), radius: 16)
             .padding(.horizontal, Theme.pagePadding)
+        }
+    }
+}
+
+
+// MARK: - Collection progress + first-scan tips
+
+/// Thin progress bar in the navy/mint/gold system.
+struct ProgressBar: View {
+    let fraction: Double
+    var color: Color = Theme.mint
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.raised)
+                Capsule().fill(LinearGradient(
+                    colors: [color, Theme.mint],
+                    startPoint: .leading, endPoint: .trailing))
+                    .frame(width: geo.size.width
+                           * CGFloat(min(max(fraction, 0), 1)))
+            }
+        }
+        .frame(height: 7)
+    }
+}
+
+/// Collection progress from real scans only: scans, unique
+/// models, World First claims, counts by rarity, and Vice
+/// catalog progress (found / 176). Any real car counts toward
+/// rarity and unique models, Vice or not — the catalog bar is
+/// labelled as the Vice catalog so the two are never confused.
+struct CollectionProgressCard: View {
+    @EnvironmentObject var store: AppStore
+
+    private var viceTotal: Int { ViceCatalog.all.count }
+    private var viceFound: Int { store.foundViceIDs.count }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(tr("Collection"))
+                    .font(Theme.display(19, .heavy))
+                    .tracking(L10n.tracking(-0.5))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+                Text(trf("%@ scans · %@ models",
+                         "\(store.realScanCount)",
+                         "\(store.uniqueModelCount)"))
+                    .font(Theme.font(13, .bold))
+                    .foregroundStyle(Theme.cyan)
+            }
+
+            HStack(spacing: 8) {
+                ForEach(store.rarityCounts) { entry in
+                    rarityChip(entry)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(tr("Vice Vehicles catalog"))
+                        .font(Theme.font(13, .bold))
+                        .foregroundStyle(Theme.textSecondary)
+                    Spacer()
+                    Text(trf("%@/%@ found", "\(viceFound)", "\(viceTotal)"))
+                        .font(Theme.font(13, .bold))
+                        .foregroundStyle(Theme.pink)
+                }
+                ProgressBar(fraction: Double(viceFound)
+                            / Double(max(viceTotal, 1)),
+                            color: Theme.pink)
+                if store.worldFirstCount > 0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "trophy.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Theme.gold)
+                        Text(trf("%@ World First claim(s) held",
+                                 "\(store.worldFirstCount)"))
+                            .font(Theme.font(13, .bold))
+                            .foregroundStyle(Theme.goldPale)
+                    }
+                    .padding(.top, 2)
+                }
+            }
+        }
+        .padding(16)
+        .cardSurface()
+    }
+
+    private func rarityChip(_ entry: AppStore.RarityCount) -> some View {
+        let color: Color = {
+            switch entry.tier {
+            case "Legendary": return Theme.gold
+            case "Epic": return Theme.pink
+            case "Rare": return Theme.cyan
+            default: return Theme.textMuted
+            }
+        }()
+        return VStack(spacing: 3) {
+            HStack(spacing: 5) {
+                Image(systemName: "diamond.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(color)
+                Text("\(entry.count)")
+                    .font(Theme.display(17, .heavy))
+                    .foregroundStyle(entry.count > 0
+                                     ? Theme.textPrimary : Theme.textMuted)
+            }
+            Text(tr(entry.tier))
+                .font(Theme.font(11, .bold))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: Theme.controlRadius)
+            .fill(Theme.raised.opacity(entry.count > 0 ? 1 : 0.45)))
+        .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius)
+            .stroke(color.opacity(entry.count > 0 ? 0.55 : 0.2), lineWidth: 1))
+    }
+}
+
+/// The three tips that get a first scan to succeed. Shared by the
+/// scanner coach card and the empty garage. Camera only — there
+/// is deliberately no demo or photo-library shortcut here.
+struct FirstScanTips: View {
+    var compact: Bool = false
+
+    private var tips: [(String, String)] {
+        [("viewfinder",
+          tr("Frame the whole car, side or three-quarter view, inside the brackets.")),
+         ("sun.max.fill",
+          tr("Good light helps: avoid glare, deep shadow and shooting into the sun.")),
+         ("hand.tap.fill",
+          tr("Press and hold the mint scan button for 1 second to lock."))]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 8 : 12) {
+            ForEach(Array(tips.enumerated()), id: \.offset) { _, tip in
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: tip.0)
+                        .font(.system(size: compact ? 15 : 17, weight: .bold))
+                        .foregroundStyle(Theme.mint)
+                        .frame(width: 24)
+                    Text(tip.1)
+                        .font(Theme.font(compact ? 13 : 14, .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 }

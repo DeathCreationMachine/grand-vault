@@ -13,6 +13,7 @@ struct GrandVaultApp: App {
     @StateObject private var auth = AuthManager()
     @StateObject private var ads = AdsManager()
     @StateObject private var monetization = MonetizationManager()
+    @ObservedObject private var language = LanguageStore.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: AppTab = .scanner
     @State private var syncTask: Task<Void, Never>?
@@ -23,16 +24,16 @@ struct GrandVaultApp: App {
                 if store.profile != nil {
                     TabView(selection: $tab) {
                         ScanView(selectedTab: $tab)
-                            .tabItem { Label("Scanner", systemImage: "viewfinder") }
+                            .tabItem { Label(tr("Scanner"), systemImage: "viewfinder") }
                             .tag(AppTab.scanner)
-                        GarageSheet(embedded: true)
-                            .tabItem { Label("Garage", systemImage: "door.garage.closed") }
+                        GarageSheet(embedded: true, selectedTab: $tab)
+                            .tabItem { Label(tr("Garage"), systemImage: "door.garage.closed") }
                             .tag(AppTab.garage)
-                        LeaderboardSheet(embedded: true)
-                            .tabItem { Label("Leaderboard", systemImage: "trophy.fill") }
+                        LeaderboardSheet(embedded: true, selectedTab: $tab)
+                            .tabItem { Label(tr("Leaderboard"), systemImage: "trophy.fill") }
                             .tag(AppTab.leaderboard)
                         SettingsView()
-                            .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                            .tabItem { Label(tr("Settings"), systemImage: "gearshape.fill") }
                             .tag(AppTab.settings)
                     }
                     .tint(Theme.mint)
@@ -40,6 +41,10 @@ struct GrandVaultApp: App {
                     LandingView()
                 }
             }
+            // Arabic iPhone (or manual override) = Arabic + RTL;
+            // rebuilding on language change makes switching instant.
+            .environment(\.layoutDirection, language.lang.layoutDirection)
+            .id(language.lang)
             .environmentObject(store)
             .environmentObject(auth)
             .environmentObject(ads)

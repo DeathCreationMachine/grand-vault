@@ -1,17 +1,19 @@
 import SwiftUI
 
-/// Leaderboard sheet: own status, referral banner, Top 50 ranked by
-/// total garage value. Tap a driver to see their garage.
+/// Leaderboard tab, honest edition (1.2): there are no seeded or
+/// sample rival drivers and no invented ranks. Until live
+/// rankings exist, this screen shows only real things — your
+/// garage value, scans, unique models and World First claims —
+/// and says plainly that rankings are not live yet. World First
+/// claims are real: the backend decides whether a make/model was
+/// claimed before.
 struct LeaderboardSheet: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) var dismiss
     /// True when shown as the Leaderboard tab.
     var embedded: Bool = false
-    @State private var selectedDriver: LeaderboardEntry?
-
-    private var board: [LeaderboardEntry] { store.leaderboard }
-    private var top50: [LeaderboardEntry] { Array(board.prefix(50)) }
-    private var me: LeaderboardEntry? { board.first { $0.isYou } }
+    /// Lets the empty-state CTA jump straight to the scanner.
+    var selectedTab: Binding<AppTab>?
 
     var body: some View {
         ZStack {
@@ -22,9 +24,9 @@ struct LeaderboardSheet: View {
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(Theme.gold)
                         .shadow(color: Theme.gold.opacity(0.3), radius: 5)
-                    Text("Leaderboard")
+                    Text(tr("Leaderboard"))
                         .font(Theme.display(26, .heavy))
-                        .tracking(-0.5)
+                        .tracking(L10n.tracking(-0.5))
                         .foregroundStyle(Theme.textPrimary)
                     Spacer()
                     if !embedded { CloseButton { dismiss() } }
@@ -35,37 +37,14 @@ struct LeaderboardSheet: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        ownStatus
-                        previewNotice
+                        if store.realScanCount > 0 {
+                            ownGarageCard
+                            worldFirstCard
+                        } else {
+                            emptyState
+                        }
+                        notLiveNotice
                         shareCard
-
-                        Text("Top 50")
-                            .font(Theme.display(20, .heavy))
-                            .foregroundStyle(Theme.textPrimary)
-                            .padding(.top, 8)
-                        HStack(spacing: 12) {
-                            Text("Rank").frame(width: 40, alignment: .leading)
-                            Text("Driver")
-                            Spacer()
-                            Text("Value")
-                        }
-                        .font(Theme.font(12, .bold))
-                        .foregroundStyle(Theme.cyan)
-
-                        LazyVStack(spacing: 0) {
-                            ForEach(top50) { entry in
-                                let rank = store.rank(of: entry, in: board) ?? 0
-                                Button { selectedDriver = entry } label: {
-                                    LeaderboardRow(entry: entry, rank: rank)
-                                }
-                                .buttonStyle(PressButtonStyle())
-                                Divider().background(Theme.hairline)
-                            }
-                            if let me, !top50.contains(where: { $0.isYou }) {
-                                LeaderboardRow(entry: me,
-                                               rank: store.rank(of: me, in: board) ?? 0)
-                            }
-                        }
                     }
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.bottom, Theme.tabClearance + 16)
@@ -75,50 +54,129 @@ struct LeaderboardSheet: View {
                 }
             }
         }
-        .sheet(item: $selectedDriver) { driver in
-            DriverGarageSheet(driver: driver)
-                .environmentObject(store)
-                .presentationDragIndicator(.hidden)
+    }
+
+    private func goScan() {
+        if let selectedTab {
+            selectedTab.wrappedValue = .scanner
+        } else if !embedded {
+            dismiss()
         }
     }
 
-    @ViewBuilder
-    private var ownStatus: some View {
-        if let me, me.valueUSD > 0, let rank = store.rank(of: me, in: board) {
-            HStack(spacing: 16) {
-                Text("#\(rank)")
-                    .font(Theme.display(20, .heavy))
-                    .foregroundStyle(Theme.gold)
-                    .frame(width: 40, alignment: .leading)
+    // MARK: Your real garage
+
+    private var ownGarageCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(me.alias)
+                    Text(store.profile?.alias ?? tr("Driver"))
                         .font(Theme.font(16, .bold))
                         .foregroundStyle(Theme.textPrimary)
-                    Text("Your garage · \(Theme.money(me.valueUSD))")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(tr("Your garage"))
                         .font(Theme.font(13))
                         .foregroundStyle(Theme.textSecondary)
                 }
                 Spacer()
+                Text(Theme.money(store.garageTotalUSD))
+                    .font(Theme.display(28, .heavy))
+                    .tracking(L10n.tracking(-0.5))
+                    .foregroundStyle(Theme.mint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
-            .padding(16)
-            .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius)
-                .stroke(Theme.mint.opacity(0.6), lineWidth: 1.5))
-            .shadow(color: Theme.mint.opacity(0.15), radius: 8)
-        } else {
-            PrimaryButton(title: "Scan your first vehicle") { if !embedded { dismiss() } }
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            HStack(spacing: 16) {
+                stat(label: tr("Scans"), value: "\(store.realScanCount)")
+                stat(label: tr("Models"), value: "\(store.uniqueModelCount)")
+                stat(label: tr("World First"), value: "\(store.worldFirstCount)")
+                stat(label: tr("Streak"), value: "\(store.currentStreak)")
+            }
+            if store.bountyCreditUSD > 0 {
+                Text(trf("Includes +%@ bounty credit",
+                         Theme.money(store.bountyCreditUSD)))
+                    .font(Theme.font(13, .bold))
+                    .foregroundStyle(Theme.gold)
+            }
         }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius)
+            .stroke(Theme.mint.opacity(0.6), lineWidth: 1.5))
+        .shadow(color: Theme.mint.opacity(0.15), radius: 8)
     }
 
-    /// Honest label: rivals are sample data until live rankings ship.
-    private var previewNotice: some View {
+    private func stat(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(Theme.display(19, .heavy))
+                .foregroundStyle(Theme.textPrimary)
+            Text(label)
+                .font(Theme.font(12, .bold))
+                .foregroundStyle(Theme.textMuted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// World First claims are the one global, server-decided
+    /// standing that exists today — surface them honestly.
+    private var worldFirstCard: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "trophy.fill")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(Theme.gold)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(store.worldFirstCount > 0
+                     ? trf("You hold %@ World First claim(s)",
+                           "\(store.worldFirstCount)")
+                     : tr("No World First claims yet"))
+                    .font(Theme.font(16, .bold))
+                    .foregroundStyle(Theme.textPrimary)
+                Text(tr("Be the first driver anywhere to scan a make and model and you claim it for +50% value. Claims are checked by our service when you scan — scan a car nobody has claimed to take yours."))
+                    .font(Theme.font(14))
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .cardSurface()
+    }
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: "trophy")
+                .font(.system(size: 34, weight: .bold))
+                .foregroundStyle(Theme.gold)
+            Text(tr("Be the first on the board"))
+                .font(Theme.display(22, .heavy))
+                .tracking(L10n.tracking(-0.5))
+                .foregroundStyle(Theme.textPrimary)
+            Text(tr("Your garage is empty, so there is nothing to rank yet. Scan your first real car — its value starts your garage, and if nobody has claimed that make and model, the World First is yours."))
+                .font(Theme.font(15))
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            PrimaryButton(title: tr("Scan your first vehicle")) { goScan() }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+    }
+
+    /// Plain honesty notice: no fake rivals, no invented rank.
+    private var notLiveNotice: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "eye")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Theme.cyan)
-            Text("Preview leaderboard. Rival drivers are sample data until live rankings launch — your garage value and rank against them are real.")
+            Text(tr("Live rankings are not here yet, so there are no rival drivers and no rank to show — we will not invent them. Everything above is your real garage. When rankings launch, your garage value is what will place you."))
                 .font(Theme.font(13))
                 .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .cardSurface()
@@ -126,7 +184,7 @@ struct LeaderboardSheet: View {
 
     private var shareCard: some View {
         HStack(alignment: .center, spacing: 14) {
-            Text("Share Grand Vault with a friend and compare garages.")
+            Text(tr("Share Grand Vault with a friend and compare garages."))
                 .font(Theme.font(14))
                 .foregroundStyle(Theme.textSecondary)
             Spacer(minLength: 8)
@@ -135,7 +193,7 @@ struct LeaderboardSheet: View {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Theme.gold)
-                    Text("Share").font(Theme.font(15, .bold))
+                    Text(tr("Share")).font(Theme.font(15, .bold))
                 }
                 .foregroundStyle(Theme.textPrimary)
                 .padding(.horizontal, 16)
@@ -145,86 +203,5 @@ struct LeaderboardSheet: View {
         }
         .padding(16)
         .cardSurface()
-    }
-}
-
-/// Ranked row: heavy rank numeral (gold/silver/bronze for the top
-/// 3), driver, mint value. Your row is mint-tinted.
-struct LeaderboardRow: View {
-    let entry: LeaderboardEntry
-    let rank: Int
-
-    private var rankColor: Color {
-        switch rank {
-        case 1: return Theme.medalGold
-        case 2: return Theme.medalSilver
-        case 3: return Theme.medalBronze
-        default: return Theme.textMuted
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text("\(rank)")
-                .font(Theme.display(rank <= 3 ? 18 : 15, .heavy))
-                .foregroundStyle(rankColor)
-                .frame(width: 40, alignment: .leading)
-            Text(entry.alias + (entry.isYou ? " (you)" : ""))
-                .font(Theme.font(14, .bold))
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1)
-            Spacer()
-            Text(Theme.moneyShort(entry.valueUSD))
-                .font(Theme.display(16, .heavy))
-                .foregroundStyle(entry.isYou ? Theme.mint : Theme.textPrimary)
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 52)
-        .background(entry.isYou ? Theme.mint.opacity(0.14) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius))
-    }
-}
-
-/// Another driver's garage: alias + total, cards in scan order, no filters.
-struct DriverGarageSheet: View {
-    @EnvironmentObject var store: AppStore
-    @Environment(\.dismiss) var dismiss
-    let driver: LeaderboardEntry
-    @State private var selectedVehicle: ScannedVehicle?
-
-    var body: some View {
-        ZStack {
-            Theme.bg.ignoresSafeArea()
-            VStack(spacing: 0) {
-                SheetHeader(title: driver.isYou ? driver.alias : driver.alias + " · Sample",
-                            trailing: Theme.money(driver.valueUSD)) { dismiss() }
-                if driver.garage.isEmpty {
-                    Spacer()
-                    Text("No vehicles scanned yet")
-                        .font(Theme.font(15))
-                        .foregroundStyle(Theme.textSecondary)
-                    Spacer()
-                } else {
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16),
-                                            GridItem(.flexible(), spacing: 16)], spacing: 20) {
-                            ForEach(driver.garage) { vehicle in
-                                Button { selectedVehicle = vehicle } label: {
-                                    GarageCard(vehicle: vehicle)
-                                }
-                                .buttonStyle(PressButtonStyle())
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 32)
-                    }
-                }
-            }
-        }
-        .sheet(item: $selectedVehicle) { vehicle in
-            VehicleDetailSheet(vehicle: vehicle, isOwn: driver.isYou)
-                .environmentObject(store)
-                .presentationDragIndicator(.hidden)
-        }
     }
 }

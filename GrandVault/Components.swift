@@ -18,13 +18,13 @@ struct LogoView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Grand")
                         .font(Theme.display(16, .heavy))
-                        .tracking(-0.5)
+                        .tracking(L10n.tracking(-0.5))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                         .fixedSize()
                     Text("Vault")
                         .font(Theme.display(16, .heavy))
-                        .tracking(-0.5)
+                        .tracking(L10n.tracking(-0.5))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                         .fixedSize()
@@ -33,13 +33,13 @@ struct LogoView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Grand Vault")
                         .font(Theme.display(24, .heavy))
-                        .tracking(-0.5)
+                        .tracking(L10n.tracking(-0.5))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                         .fixedSize()
-                    Text("STREET SCANNER")
+                    Text(tr("CAR SCANNER"))
                         .font(Theme.font(11, .bold))
-                        .tracking(3)
+                        .tracking(L10n.tracking(3))
                         .foregroundStyle(Theme.cyan)
                         .lineLimit(1)
                         .fixedSize()
@@ -110,7 +110,7 @@ struct CloseButton: View {
                 .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
         }
         .buttonStyle(PressButtonStyle())
-        .accessibilityLabel("Close")
+        .accessibilityLabel(tr("Close"))
     }
 }
 
@@ -123,7 +123,7 @@ struct SheetHeader: View {
         HStack(alignment: .center, spacing: 12) {
             Text(title)
                 .font(Theme.display(24, .heavy))
-                .tracking(-0.5)
+                .tracking(L10n.tracking(-0.5))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -131,7 +131,7 @@ struct SheetHeader: View {
             if let trailing {
                 Text(trailing)
                     .font(Theme.display(19, .heavy))
-                    .tracking(-0.5)
+                    .tracking(L10n.tracking(-0.5))
                     .foregroundStyle(Theme.mint)
             }
             CloseButton(action: onClose)
@@ -237,7 +237,7 @@ struct FilterButton: View {
 struct ViceBonusText: View {
     let bonusUSD: Int
     var body: some View {
-        Text("+\(Theme.money(bonusUSD)) Vice bonus")
+        Text(trf("+%@ Vice bonus", Theme.money(bonusUSD)))
             .font(Theme.font(13, .bold))
             .foregroundStyle(Theme.pink)
     }
@@ -247,7 +247,7 @@ struct ViceBonusText: View {
 struct CategoryLabel: View {
     let category: String
     var body: some View {
-        Text(category)
+        Text(tr(category))
             .font(Theme.font(13, .bold))
             .foregroundStyle(Theme.cyan)
     }
@@ -265,22 +265,22 @@ struct BreakdownRows: View {
 
     var body: some View {
         VStack(spacing: compact ? 8 : 12) {
-            row(icon: "car", label: "Base Value",
+            row(icon: "car", label: tr("Base Value"),
                 amount: Theme.moneyRow(vehicle.valueUSD), color: Theme.textPrimary)
             if let bonus = vehicle.worldFirstBonusUSD, bonus > 0 {
-                row(icon: "trophy.fill", label: "World First",
+                row(icon: "trophy.fill", label: tr("World First"),
                     amount: "+" + Theme.moneyRow(bonus), color: Theme.gold)
             }
             if vehicle.viceBonusUSD > 0 {
-                row(icon: "gamecontroller.fill", label: "Vice bonus",
+                row(icon: "gamecontroller.fill", label: tr("Vice bonus"),
                     amount: "+" + Theme.moneyRow(vehicle.viceBonusUSD), color: Theme.pink)
             }
             if let bonus = vehicle.rarityBonusUSD, bonus > 0, let tier = vehicle.rarityTier {
-                row(icon: "diamond.fill", label: "\(tier) Rarity",
+                row(icon: "diamond.fill", label: trf("%@ Rarity", tr(tier)),
                     amount: "+" + Theme.moneyRow(bonus), color: Theme.goldPale)
             }
             if let bonus = vehicle.streakBonusUSD, bonus > 0 {
-                row(icon: "flame.fill", label: "Streak bonus",
+                row(icon: "flame.fill", label: tr("Streak bonus"),
                     amount: "+" + Theme.moneyRow(bonus), color: Theme.flame)
             }
         }
@@ -298,7 +298,7 @@ struct BreakdownRows: View {
             Spacer()
             Text(amount)
                 .font(Theme.display(compact ? 16 : 18, .heavy))
-                .tracking(-0.5)
+                .tracking(L10n.tracking(-0.5))
                 .foregroundStyle(color)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
@@ -320,10 +320,10 @@ struct StreakBanner: View {
                     startPoint: .top, endPoint: .bottom))
                 .shadow(color: Theme.flame.opacity(0.35), radius: 6)
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(days)-DAY STREAK!")
+                Text(trf("%@-DAY STREAK!", "\(days)"))
                     .font(Theme.display(20, .heavy))
                     .italic()
-                    .tracking(-0.5)
+                    .tracking(L10n.tracking(-0.5))
                     .foregroundStyle(Theme.textPrimary)
                 Text(ScoreEngine.streakBannerSubtitle(days: days))
                     .font(Theme.font(15, .bold))
