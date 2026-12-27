@@ -35,6 +35,8 @@
 		D3349C60B87061BBBE4DB289 /* AppodealUnityAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = B1A290DCDD75F8E9D935696A /* AppodealUnityAdapter */; };
 		7FB9F10BB470EDC266F2AC32 /* AppodealAppLovinAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = 558A77F8F90308CBF5DFE85F /* AppodealAppLovinAdapter */; };
 		33B2B3CCC3CDBAF2B50447C9 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = B4B30C052F33B3667B632B54 /* GoogleSignIn */; };
+		A11CE00100000000000000B1 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE00100000000000000F1 /* Localization.swift */; };
+		A11CE00200000000000000B2 /* ShareCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE00200000000000000F2 /* ShareCard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -64,6 +66,8 @@
 		4E4D93C264E538CC4A0D92E4 /* Monetization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Monetization.swift; sourceTree = "<group>"; };
 		56D3CAAD141A190AD0034B98 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		BD81A8C2846FBADC946FFC8E /* Products.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Products.storekit; sourceTree = "<group>"; };
+		A11CE00100000000000000F1 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
+		A11CE00200000000000000F2 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -114,6 +118,8 @@
 				28F4E271D9FC530757B5076A /* AdsManager.swift */,
 				4E4D93C264E538CC4A0D92E4 /* Monetization.swift */,
 				56D3CAAD141A190AD0034B98 /* SettingsView.swift */,
+				A11CE00100000000000000F1 /* Localization.swift */,
+				A11CE00200000000000000F2 /* ShareCard.swift */,
 				AEA281B5BD8003F20613AF6E /* Assets.xcassets */,
 				BD81A8C2846FBADC946FFC8E /* Products.storekit */,
 				27E6FB866A69F83DBC060249 /* Info.plist */,
@@ -180,6 +186,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				ar,
 				Base,
 			);
 			mainGroup = 9C085ACE18D156BBA0352DE2;
@@ -225,6 +232,8 @@
 				32AA26F6DD6107BAA1822D6F /* AuthManager.swift in Sources */,
 				D1510B24BE4B7D435A174AAD /* AppConfig.swift in Sources */,
 				230D936BDC8B8AAB6D233284 /* LeaderboardView.swift in Sources */,
+				A11CE00100000000000000B1 /* Localization.swift in Sources */,
+				A11CE00200000000000000B2 /* ShareCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -387,7 +396,7 @@
 				INFOPLIST_FILE = GrandVault/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				OTHER_LDFLAGS = "$(inherited) -ObjC";
 				PRODUCT_BUNDLE_IDENTIFIER = com.abdulrahman.grandvault;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -411,7 +420,7 @@
 				INFOPLIST_FILE = GrandVault/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				OTHER_LDFLAGS = "$(inherited) -ObjC";
 				PRODUCT_BUNDLE_IDENTIFIER = com.abdulrahman.grandvault;
 				PRODUCT_NAME = "$(TARGET_NAME)";
