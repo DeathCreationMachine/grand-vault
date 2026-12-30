@@ -61,7 +61,7 @@ final class MonetizationManager: ObservableObject {
     func purchaseRemoveAds() async {
         if product == nil { await loadProduct() }
         guard let product else {
-            message = "Remove Ads is not available yet. Try again in a moment."
+            message = tr("Remove Ads is not available yet. Try again in a moment.")
             return
         }
         isWorking = true
@@ -72,19 +72,19 @@ final class MonetizationManager: ObservableObject {
                 if case .verified(let transaction) = verification {
                     await transaction.finish()
                     await refreshEntitlements()
-                    message = "Ads removed. Thanks for supporting Grand Vault."
+                    message = tr("Ads removed. Thanks for supporting Grand Vault.")
                 } else {
-                    message = "Purchase could not be verified."
+                    message = tr("Purchase could not be verified.")
                 }
             case .userCancelled:
                 break
             case .pending:
-                message = "Purchase is pending approval."
+                message = tr("Purchase is pending approval.")
             @unknown default:
                 break
             }
         } catch {
-            message = "Purchase failed. You have not been charged."
+            message = tr("Purchase failed. You have not been charged.")
         }
     }
 
@@ -95,10 +95,10 @@ final class MonetizationManager: ObservableObject {
             try await StoreKit.AppStore.sync()
             await refreshEntitlements()
             message = adsRemoved
-                ? "Purchases restored. Ads are off."
-                : "No previous purchases found for this Apple Account."
+                ? tr("Purchases restored. Ads are off.")
+                : tr("No previous purchases found for this Apple Account.")
         } catch {
-            message = "Restore failed. Try again in a moment."
+            message = tr("Restore failed. Try again in a moment.")
         }
     }
 }

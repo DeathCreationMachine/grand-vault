@@ -26,7 +26,7 @@ enum IdentificationError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noVehicleFound:
-            return "No vehicle was recognised. Frame the whole vehicle and try again."
+            return tr("No vehicle was recognised. Frame the whole vehicle and try again.")
         case .notRealVehicle(let reason):
             return reason
         case .aiFailed(let message):
@@ -209,11 +209,11 @@ struct AIIdentificationService: IdentificationService {
 
     func identify(image: UIImage) async throws -> IdentificationResult {
         guard let url = URL(string: settings.endpoint) else {
-            throw IdentificationError.aiFailed("Scanner AI endpoint is not a valid URL.")
+            throw IdentificationError.aiFailed(tr("Scanner AI endpoint is not a valid URL."))
         }
         let scaled = image.scaledForUpload(maxDimension: 1024)
         guard let jpeg = scaled.jpegData(compressionQuality: 0.75) else {
-            throw IdentificationError.aiFailed("Could not prepare the photo for Scanner AI.")
+            throw IdentificationError.aiFailed(tr("Could not prepare the photo for Scanner AI."))
         }
         let prompt = """
         You identify real vehicles from a photo for a car scanner app.
@@ -248,13 +248,13 @@ struct AIIdentificationService: IdentificationService {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? -1
-            throw IdentificationError.aiFailed("Scanner AI request failed (HTTP \(code)). Check the key, endpoint and model in Settings → Scanner AI.")
+            throw IdentificationError.aiFailed(trf("Scanner AI request failed (HTTP %@). Check the key, endpoint and model in Settings → Scanner AI.", "\(code)"))
         }
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = root["choices"] as? [[String: Any]],
               let message = choices.first?["message"] as? [String: Any],
               let content = message["content"] as? String else {
-            throw IdentificationError.aiFailed("Scanner AI returned an unreadable response.")
+            throw IdentificationError.aiFailed(tr("Scanner AI returned an unreadable response."))
         }
         return try Self.parse(content: content)
     }
@@ -267,7 +267,7 @@ struct AIIdentificationService: IdentificationService {
         }
         guard let data = text.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw IdentificationError.aiFailed("Scanner AI returned invalid JSON.")
+            throw IdentificationError.aiFailed(tr("Scanner AI returned invalid JSON."))
         }
         func str(_ key: String) -> String { (obj[key] as? String) ?? "" }
         func int(_ key: String) -> Int {
@@ -285,12 +285,12 @@ struct AIIdentificationService: IdentificationService {
             let reason = str("rejection_reason")
             throw IdentificationError.notRealVehicle(
                 reason.isEmpty
-                    ? "That does not look like a real vehicle. Screens, prints, toys and models do not count — scan a real vehicle in public."
+                    ? tr("That does not look like a real vehicle. Screens, prints, toys and models do not count — scan a real vehicle in public.")
                     : reason)
         }
         let rawMake = str("make")
         guard !rawMake.isEmpty else {
-            throw IdentificationError.aiFailed("Scanner AI could not identify this vehicle.")
+            throw IdentificationError.aiFailed(tr("Scanner AI could not identify this vehicle."))
         }
         let make = MakeNormalizer.normalized(rawMake)
         let model = MakeNormalizer.modelWithoutMakePrefix(make: make, model: str("model"))
@@ -397,7 +397,7 @@ struct BackendIdentificationService: IdentificationService {
     func identify(image: UIImage) async throws -> IdentificationResult {
         let scaled = image.scaledForUpload(maxDimension: 1024)
         guard let jpeg = scaled.jpegData(compressionQuality: 0.7) else {
-            throw IdentificationError.aiFailed("Could not prepare the photo for identification.")
+            throw IdentificationError.aiFailed(tr("Could not prepare the photo for identification."))
         }
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
@@ -411,10 +411,10 @@ struct BackendIdentificationService: IdentificationService {
         do {
             (data, response) = try await URLSession.shared.data(for: request)
         } catch {
-            throw IdentificationError.aiFailed("Grand Vault AI is unreachable.")
+            throw IdentificationError.aiFailed(tr("Grand Vault AI is unreachable."))
         }
         guard let http = response as? HTTPURLResponse else {
-            throw IdentificationError.aiFailed("Grand Vault AI returned an unreadable response.")
+            throw IdentificationError.aiFailed(tr("Grand Vault AI returned an unreadable response."))
         }
         guard http.statusCode == 200 else {
             var serverError: String?
@@ -422,13 +422,13 @@ struct BackendIdentificationService: IdentificationService {
                 serverError = dict["error"] as? String
             }
             if http.statusCode == 429 {
-                throw IdentificationError.aiFailed(serverError ?? "Grand Vault AI is rate limited right now.")
+                throw IdentificationError.aiFailed(serverError ?? tr("Grand Vault AI is rate limited right now."))
             }
             throw IdentificationError.aiFailed(
-                serverError ?? "Grand Vault AI request failed (HTTP \(http.statusCode)).")
+                serverError ?? trf("Grand Vault AI request failed (HTTP %@).", "\(http.statusCode)"))
         }
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw IdentificationError.aiFailed("Grand Vault AI returned invalid JSON.")
+            throw IdentificationError.aiFailed(tr("Grand Vault AI returned invalid JSON."))
         }
         return try Self.parse(obj, image: image)
     }
@@ -457,11 +457,11 @@ struct BackendIdentificationService: IdentificationService {
         let isReal = (obj["is_real_vehicle"] as? Bool) ?? true
         guard isReal else {
             throw IdentificationError.notRealVehicle(
-                "That does not look like a real vehicle. Screens, prints, toys and models do not count — scan a real vehicle in public.")
+                tr("That does not look like a real vehicle. Screens, prints, toys and models do not count — scan a real vehicle in public."))
         }
         let rawMake = str("make")
         guard !rawMake.isEmpty else {
-            throw IdentificationError.aiFailed("Grand Vault AI could not identify this vehicle.")
+            throw IdentificationError.aiFailed(tr("Grand Vault AI could not identify this vehicle."))
         }
         let make = MakeNormalizer.normalized(rawMake)
         // Prefer an explicit vehicle-model key if the backend ever
@@ -601,7 +601,7 @@ enum CarDatabaseAPI {
             let data = try await fetch(url)
             let decoded = try JSONDecoder().decode(MakesResponse.self, from: data)
             let makes = cleaned(decoded.Results.compactMap { $0.Make_Name })
-            guard !makes.isEmpty else { throw IdentificationError.aiFailed("Empty make list.") }
+            guard !makes.isEmpty else { throw IdentificationError.aiFailed(tr("Empty make list.")) }
             defaults.set(makes, forKey: makesCacheKey)
             defaults.set(Date(), forKey: makesCacheDateKey)
             return makes
@@ -634,7 +634,7 @@ enum CarDatabaseAPI {
         request.timeoutInterval = 15
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            throw IdentificationError.aiFailed("Car database request failed.")
+            throw IdentificationError.aiFailed(tr("Car database request failed."))
         }
         return data
     }

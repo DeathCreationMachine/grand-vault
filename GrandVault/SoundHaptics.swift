@@ -38,8 +38,8 @@ enum BountyReminder {
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
-            content.title = "Daily Bounties are up"
-            content.body = "Three new bounties today. Scan a car and claim the credit."
+            content.title = tr("Daily Bounties are up")
+            content.body = tr("Three new bounties today. Scan a car and claim the credit.")
             content.sound = .default
             var when = DateComponents()
             when.hour = 19

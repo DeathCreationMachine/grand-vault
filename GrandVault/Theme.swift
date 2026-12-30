@@ -73,7 +73,7 @@ enum Theme {
         .system(size: size, weight: weight)
     }
     /// Condensed-feeling headline/number face: SF Rounded heavy.
-    /// Pair with .tracking(-0.5) at call sites for the tight look.
+    /// Pair with .tracking(L10n.tracking(-0.5)) at call sites for the tight look.
     static func display(_ size: CGFloat, _ weight: Font.Weight = .heavy) -> Font {
         .system(size: size, weight: weight, design: .rounded)
     }
