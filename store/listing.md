@@ -26,6 +26,7 @@ HOW IT WORKS
 • Bonuses: World First +50% if you are the first driver anywhere to claim that make and model, Vice bonus +25%, rarity bonuses and streak bonuses for scanning on consecutive days.
 • Daily Bounties: three scan targets every day. Each completed bounty adds +$1,000 credit to your garage total. Bounties reset at midnight local time; credit never expires.
 • Share: post a trophy card with your scan photo, the car's value and rarity, and your garage total.
+• Daily couch challenge: no camera needed — guess today's car from its silhouette and clues. Practice points only; they never add garage value.
 • Honest standings: live rankings are not here yet, so the leaderboard shows only your real garage — no invented rivals. World First claims are checked by our service when you scan.
 
 CAMERA ONLY, ON PURPOSE
@@ -35,13 +36,13 @@ HONEST ESTIMATES
 Identification and values are AI estimates, not guaranteed appraisals. If a car is named wrong, correct it from the built-in vehicle database.
 
 ADS & REMOVE ADS
-The free version shows ads (banner on Garage and Leaderboard, an occasional ad after scans). Remove Ads ($2.99, one time) turns them off forever. No subscription, ever.
+The free version shows ads (banner on Garage and Leaderboard, an occasional ad after scans). Remove Ads ($2.99, one time) turns them off forever. Grand Vault Pro ($2.99/month or $19.99/year, no ads + couch stats/themes) is coming soon and is not for sale yet; scanning stays free for everyone.
 
 Privacy Policy: https://deathcreationmachine.github.io/grand-vault/privacy.html
 Support: https://deathcreationmachine.github.io/grand-vault/ — squidsaifsupport@gmail.com
 
 ### Keywords (≤100 chars)
-car scanner,identify car,scan cars,car collection,what car is this,car identifier,garage (88)
+car scanner,identify car,scan cars,car quiz,guess car,what car is this,car collection,garage (93)
 
 ### What's New (1.2)
 • Share trophy cards: post your scan photo, value, rarity and garage total.
@@ -49,6 +50,8 @@ car scanner,identify car,scan cars,car collection,what car is this,car identifie
 • Collection progress: rarity counts, unique models, World First claims and Vice catalog progress in your garage.
 • Clearer Daily Bounties: progress, credit earned today, and when new bounties arrive.
 • Honest leaderboard: sample rivals removed — only your real garage until live rankings launch.
+• Daily couch challenge: guess today's car from home, practice points only.
+• Grand Vault Pro preview in Settings — coming soon, not for sale yet.
 
 ## العربية (ar)
 
@@ -70,6 +73,7 @@ Grand Vault: ماسح السيارات (26)
 • المكافآت: الأول عالميًا +50% إذا كنت أول سائق في أي مكان يطالب بتلك الشركة والطراز، ومكافأة Vice ‏+25%، ومكافآت الندرة والسلسلة للمسح في أيام متتالية.
 • المهام اليومية: ثلاثة أهداف مسح كل يوم. كل مهمة منجزة تضيف +$1,000 رصيد إلى إجمالي مرآبك. تتجدد المهام عند منتصف الليل بالتوقيت المحلي، ولا تنتهي صلاحية الرصيد أبدًا.
 • المشاركة: انشر بطاقة كأس فيها صورة مسحك وقيمة السيارة وندرتها وإجمالي مرآبك.
+• تحدي الأريكة اليومي: بدون كاميرا — خمّن سيارة اليوم من شكلها وتلميحاتها. نقاط تدريب فقط، لا تضيف إلى قيمة المرآب.
 • ترتيب صادق: الترتيب المباشر غير متاح بعد، لذا تعرض لوحة الصدارة مرآبك الحقيقي فقط — دون منافسين مخترعين. تتحقق خدمتنا من مطالبات «الأول عالميًا» عند المسح.
 
 الكاميرا فقط، عن قصد
@@ -118,7 +122,7 @@ All None/No: violence, sexual content, profanity, horror, alcohol/tobacco/drugs,
 - Share trophy card: on the scan result card or a garage vehicle page, "Share trophy card" renders a 1080×1350 image (scan photo, make/model, value, rarity, garage total) for the system share sheet.
 - Leaderboard honesty: live rankings do not exist yet and there are no sample/seeded rivals — the tab shows only the reviewer's own garage stats and says rankings are not live. World First (+50%) is decided by our backend /claim endpoint at scan time.
 - Daily Bounties: 3 targets/day, +$1,000 credit each, reset at local midnight; the sheet shows progress, credit earned today and time to reset.
-- Purchase: Settings → Remove Ads $2.99 one-time, sandbox-testable; Restore Purchases in Settings. No subscription.
+- Purchase: Settings → Remove Ads $2.99 one-time, sandbox-testable; Restore Purchases in Settings. Grand Vault Pro paywall is a preview only: its products do not exist yet, the CTA is disabled and labelled Coming soon, nothing can be bought.
 - Ads: Appodeal banner on Garage/Leaderboard + occasional interstitial after scans (never first scan). Ad fill may be blank for a new ad account/region — reserved space may appear empty, expected.
 - AI identification/values are estimates; correction picker available on result card ("Not this vehicle?"). Make + model only are shown, never a guessed year.
 
@@ -127,3 +131,4 @@ screenshot-1-scanner.png … screenshot-5-settings.png (1290×2796), ipad-1..5.p
 NOTE for 1.2: existing screenshots predate the trophy card / collection progress / honest leaderboard — recapture before submitting if possible.
 Icon: ../GrandVault/Assets.xcassets/AppIcon.appiconset/icon-1024.png
 Remove Ads product ID: com.abdulrahman.grandvault.removeads ($2.99 non-consumable)
+Pro product IDs TO CREATE IN ASC BEFORE SELLING: com.abdulrahman.grandvault.pro.monthly ($2.99/mo) + com.abdulrahman.grandvault.pro.yearly ($19.99/yr), one subscription group, EN+AR, review screenshot of Settings Pro card. Until created, paywall CTA is disabled.
