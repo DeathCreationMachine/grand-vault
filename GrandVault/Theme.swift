@@ -57,6 +57,10 @@ enum Theme {
     /// insets content for the tab bar — a large value here shrinks
     /// every tab into a square with a black dead area below.
     static let tabClearance: CGFloat = 24
+    /// Scanner only: original clearance that lifts the hold-to-scan
+    /// button fully above the floating tab bar. The square-fix
+    /// lowered tabClearance for scroll tabs and must not move this.
+    static let scannerTabClearance: CGFloat = 104
     static let cardPadding: CGFloat = 16
     static let controlRadius: CGFloat = 14
     static let cardRadius: CGFloat = 18

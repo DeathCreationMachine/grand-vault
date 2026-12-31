@@ -68,7 +68,7 @@ struct ScanView: View {
             let fullHeight = geo.size.height + safeTop + safeBottom
             // Compact control bar: 88 ring + label + tab clearance.
             // Camera takes everything else (no dead navy panel).
-            let bottomHeight: CGFloat = 88 + 7 + 20 + 14 + Theme.tabClearance
+            let bottomHeight: CGFloat = 88 + 7 + 20 + 14 + Theme.scannerTabClearance
             let photoHeight = max(fullHeight - bottomHeight, fullHeight * 0.55)
             ZStack(alignment: .top) {
                 Theme.barBg.ignoresSafeArea()
@@ -638,7 +638,7 @@ struct ScanView: View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             scanButton
-                .padding(.bottom, Theme.tabClearance)
+                .padding(.bottom, Theme.scannerTabClearance)
         }
         .frame(height: height)
         .frame(maxWidth: .infinity)

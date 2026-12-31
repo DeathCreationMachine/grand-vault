@@ -576,16 +576,16 @@ struct CouchCar: Identifiable {
     let id: String; let realName: String; let category: String
     let seats: Int; let origin: String; let credit: String
     static let all: [CouchCar] = [
-        .init(id: "mustang", realName: "Ford Mustang GT", category: "Coupes", seats: 4, origin: "American", credit: "John Robert McPherson · CC0"),
+        .init(id: "mustang", realName: "Ford Mustang GT", category: "Coupes", seats: 4, origin: "American", credit: "Ermell · CC BY-SA 4.0"),
         .init(id: "porsche911", realName: "Porsche 911 Carrera", category: "Sports", seats: 4, origin: "German", credit: "David Villarreal Fernández · CC BY-SA 2.0"),
-        .init(id: "wrangler", realName: "Jeep Wrangler", category: "Off-Road", seats: 5, origin: "American", credit: "Dinkun Chen · CC BY-SA 4.0"),
+        .init(id: "wrangler", realName: "Jeep Wrangler", category: "Off-Road", seats: 5, origin: "American", credit: "Alexander Migl · CC BY-SA 4.0"),
         .init(id: "model3", realName: "Tesla Model 3", category: "Sedans", seats: 5, origin: "American", credit: "Alexander-93 · CC BY-SA 4.0"),
-        .init(id: "f150", realName: "Ford F-150 Lightning", category: "Utility", seats: 5, origin: "American", credit: "Alexander-93 · CC BY-SA 4.0"),
-        .init(id: "corvette", realName: "Chevrolet Corvette", category: "Sports", seats: 2, origin: "American", credit: "Virtual-Pano · CC BY-SA 4.0"),
-        .init(id: "gclass", realName: "Mercedes-Benz G-Class", category: "SUVs", seats: 5, origin: "German", credit: "Alexander Migl · CC BY-SA 4.0"),
-        .init(id: "miata", realName: "Mazda MX-5 Miata", category: "Sports", seats: 2, origin: "Japanese", credit: "MercurySable99 · CC BY-SA 4.0"),
-        .init(id: "charger", realName: "Dodge Charger SRT", category: "Muscle", seats: 5, origin: "American", credit: "OWS Photography · CC BY 4.0"),
-        .init(id: "beetle", realName: "Volkswagen New Beetle", category: "Compacts", seats: 4, origin: "German", credit: "PantheraLeo1359531 · CC BY 4.0"),
+        .init(id: "f150", realName: "Ford F-150 Lightning", category: "Utility", seats: 5, origin: "American", credit: "Mariordo (Mario Roberto Durán Ortiz) · CC BY-SA 4.0"),
+        .init(id: "corvette", realName: "Chevrolet Corvette", category: "Sports", seats: 2, origin: "American", credit: "Alexander Migl · CC BY-SA 4.0"),
+        .init(id: "gclass", realName: "Mercedes-Benz G-Class", category: "SUVs", seats: 5, origin: "German", credit: "Alexander-93 · CC BY-SA 4.0"),
+        .init(id: "miata", realName: "Mazda MX-5 Miata", category: "Sports", seats: 2, origin: "Japanese", credit: "Johannes Maximilian · CC BY-SA 4.0"),
+        .init(id: "charger", realName: "Dodge Charger SRT", category: "Muscle", seats: 5, origin: "American", credit: "HJUdall · CC0"),
+        .init(id: "beetle", realName: "Volkswagen New Beetle", category: "Compacts", seats: 4, origin: "German", credit: "Vauxford · CC BY-SA 4.0"),
         .init(id: "mini", realName: "Classic Mini", category: "Compacts", seats: 4, origin: "British", credit: "DeFacto · CC BY-SA 2.5"),
     ]
 }
