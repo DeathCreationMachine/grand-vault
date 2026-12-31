@@ -94,18 +94,34 @@ struct LeaderboardSheet: View {
                 stat(label: tr("World First"), value: "\(store.worldFirstCount)")
                 stat(label: tr("Streak"), value: "\(store.currentStreak)")
             }
-            if store.bountyCreditUSD > 0 {
-                Text(trf("Includes +%@ bounty credit",
-                         Theme.money(store.bountyCreditUSD)))
-                    .font(Theme.font(13, .bold))
-                    .foregroundStyle(Theme.gold)
+            // Honest breakdown: where the total actually came from.
+            VStack(alignment: .leading, spacing: 4) {
+                breakdownRow(tr("Vehicles scanned"), Theme.money(store.vehiclesValueUSD))
+                breakdownRow(tr("Bounty credit"), "+" + Theme.money(store.bountyCreditUSD))
+                if let best = store.bestScan {
+                    breakdownRow(tr("Best scan"), "\(best.title) · \(Theme.money(best.totalValueUSD))")
+                }
+                breakdownRow(tr("Vice Vehicles found"),
+                             "\(store.viceFoundCount)/\(ViceCatalog.all.count)")
             }
+            Text(tr("Every number here is your real garage. Couch-challenge points are practice only and are never counted."))
+                .font(Theme.font(12)).foregroundStyle(Theme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
         .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius)
             .stroke(Theme.mint.opacity(0.6), lineWidth: 1.5))
         .shadow(color: Theme.mint.opacity(0.15), radius: 8)
+    }
+
+    private func breakdownRow(_ label: String, _ value: String) -> some View {
+        HStack(spacing: 12) {
+            Text(label).font(Theme.font(13)).foregroundStyle(Theme.textSecondary)
+            Spacer()
+            Text(value).font(Theme.font(13, .bold)).foregroundStyle(Theme.textPrimary)
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
     }
 
     private func stat(label: String, value: String) -> some View {

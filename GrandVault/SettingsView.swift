@@ -31,6 +31,7 @@ struct SettingsView: View {
 
                     profileCard
                     AccountSection()
+                    proCard
                     removeAdsCard
                     scannerAICard
                     preferencesCard
@@ -154,6 +155,66 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // MARK: Grand Vault Pro (shape; sells only when ASC products exist)
+
+    @State private var proYearlySelected = true
+
+    private var proCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("Grand Vault Pro", icon: "crown.fill", color: Theme.gold)
+            if monetization.isPro {
+                Label(tr("Pro is active. Ads are off — thanks for supporting Grand Vault."),
+                      systemImage: "checkmark.circle.fill")
+                    .font(Theme.font(15, .bold)).foregroundStyle(Theme.mint)
+            } else {
+                Text(tr("No ads, couch-challenge history and stats, and collection themes. Scanning stays free for everyone — Pro never sells garage value or scan power."))
+                    .font(Theme.font(14)).foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 12) {
+                    proPlan(title: tr("Monthly"), price: monetization.proMonthlyPriceText,
+                            note: tr("per month"), selected: !proYearlySelected) {
+                        proYearlySelected = false
+                    }
+                    proPlan(title: tr("Yearly"), price: monetization.proYearlyPriceText,
+                            note: tr("per year · best value"), selected: proYearlySelected) {
+                        proYearlySelected = true
+                    }
+                }
+                PrimaryButton(
+                    title: monetization.proAvailable
+                        ? (monetization.isWorking ? tr("Working…") : tr("Start Grand Vault Pro"))
+                        : tr("Coming soon — not for sale yet")) {
+                    Task { await monetization.purchasePro(yearly: proYearlySelected) }
+                }
+                .disabled(!monetization.proAvailable || monetization.isWorking)
+                .opacity(monetization.proAvailable ? 1 : 0.55)
+                Text(tr("Cancel anytime in your Apple Account subscriptions. Remove Ads owners keep ads off forever either way."))
+                    .font(Theme.font(12)).foregroundStyle(Theme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16)
+        .cardSurface()
+    }
+
+    private func proPlan(title: String, price: String, note: String,
+                         selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Theme.font(13, .bold)).foregroundStyle(Theme.textSecondary)
+                Text(price).font(Theme.display(22, .heavy)).foregroundStyle(Theme.textPrimary)
+                Text(note).font(Theme.font(12, .bold)).foregroundStyle(Theme.gold)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: Theme.controlRadius).fill(Theme.raised))
+            .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius)
+                .stroke(selected ? Theme.gold : Theme.hairline, lineWidth: selected ? 1.8 : 1))
+        }
+        .buttonStyle(PressButtonStyle())
+    }
+
     // MARK: Remove Ads
 
     private var removeAdsCard: some View {
@@ -165,7 +226,7 @@ struct SettingsView: View {
                     .font(Theme.font(15, .bold))
                     .foregroundStyle(Theme.mint)
             } else {
-                Text(tr("Grand Vault is free with a small banner on Garage and Leaderboard and an occasional ad after scans. Remove them forever with one purchase — no subscription."))
+                Text(tr("Grand Vault is free with a small banner on Garage and Leaderboard and an occasional ad after scans. Remove them forever with one purchase."))
                     .font(Theme.font(14))
                     .foregroundStyle(Theme.textSecondary)
                 PrimaryButton(

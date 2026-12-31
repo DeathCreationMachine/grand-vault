@@ -194,6 +194,17 @@ final class AppStore: ObservableObject {
         displayedGarage.reduce(0) { $0 + $1.totalValueUSD } + bountyCreditUSD
     }
     var realScanCount: Int { displayedGarage.count }
+
+    // MARK: Honest stats (real scans only, no invented numbers)
+    /// Garage value from vehicles alone, before bounty credit —
+    /// shown separately so the total is never a mystery number.
+    var vehiclesValueUSD: Int {
+        displayedGarage.reduce(0) { $0 + $1.totalValueUSD }
+    }
+    var bestScan: ScannedVehicle? {
+        displayedGarage.max { $0.totalValueUSD < $1.totalValueUSD }
+    }
+    var viceFoundCount: Int { foundViceIDs.count }
     var displayedTotalUSD: Int { garageTotalUSD }
 
     // MARK: - Collection progress (real scans only)
@@ -433,6 +444,8 @@ final class AppStore: ObservableObject {
         let defaults = UserDefaults.standard
         for key in [profileKey, garageKey, "referralBonusClaimed", "streakDays",
                     "lastScanDayKey", "bountyCreditUSD", "creditedBountyKeys",
+                      "couchLastDay", "couchLastPick", "couchPoints",
+                      "couchPlayed", "couchCorrect",
                     "scannerAISettings", "firstScanGuideDismissed",
                     "vpicMakesCache", "vpicMakesCacheDate",
                     "vpicModelsCache"] {

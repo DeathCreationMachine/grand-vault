@@ -548,6 +548,51 @@ enum L10n {
         "Beige": "بيج",
         "Purple": "بنفسجي",
         "Pink": "وردي",
+        // Couch challenge / Pro / honest stats
+        "Daily couch challenge": "تحدي الأريكة اليومي",
+        "%@ pts": "%@ نقطة",
+        "No camera needed. Guess today's car from the silhouette and clues — practice points only, they never add garage value.":
+            "بدون كاميرا. خمّن سيارة اليوم من الشكل والتلميحات — نقاط تدريب فقط، لا تضيف أبدًا إلى قيمة المرآب.",
+        "%@ seats": "%@ مقاعد",
+        "%@ hp": "%@ حصان",
+        "Under $30K": "أقل من $30K",
+        "$120K+": "$120K+",
+        "Correct — it was the %@ (%@). +100 couch points. New car tomorrow.":
+            "صحيح — كانت %@ (%@). ‎+100 نقطة أريكة. سيارة جديدة غدًا.",
+        "It was the %@ (%@). New car tomorrow — scan a real one to grow your garage.":
+            "كانت %@ (%@). سيارة جديدة غدًا — امسح سيارة حقيقية لتكبير مرآبك.",
+        "Couch record: %@/%@ correct": "سجل الأريكة: %@/%@ صحيح",
+        "I %@ today's Grand Vault couch challenge. What car is this? Scan real cars and build your garage.":
+            "لقد %@ تحدي أريكة Grand Vault اليوم. ما هذه السيارة؟ امسح سيارات حقيقية وابنِ مرآبك.",
+        "solved": "حللت",
+        "played": "لعبت",
+        "Vehicles scanned": "المركبات الممسوحة",
+        "Best scan": "أفضل مسح",
+        "Vice Vehicles found": "مركبات Vice المكتشفة",
+        "Every number here is your real garage. Couch-challenge points are practice only and are never counted.":
+            "كل رقم هنا هو مرآبك الحقيقي. نقاط تحدي الأريكة للتدريب فقط ولا تُحسب أبدًا.",
+        "Vice vehicle +25%": "مركبة Vice ‎+25%",
+        "%@-day streak": "سلسلة %@ أيام",
+        "Real camera scan": "مسح كاميرا حقيقي",
+        "What car is this? Scanned with Grand Vault: Car Scanner · AI value estimate":
+            "ما هذه السيارة؟ مُسحت بـ Grand Vault: ماسح السيارات · تقدير قيمة بالذكاء الاصطناعي",
+        "Grand Vault Pro is coming soon — it is not for sale yet.":
+            "Grand Vault Pro قادم قريبًا — غير معروض للبيع بعد.",
+        "Welcome to Grand Vault Pro. Ads are off.": "مرحبًا بك في Grand Vault Pro. الإعلانات متوقفة.",
+        "Pro is active. Ads are off — thanks for supporting Grand Vault.":
+            "Pro مفعّل. الإعلانات متوقفة — شكرًا لدعمك Grand Vault.",
+        "No ads, couch-challenge history and stats, and collection themes. Scanning stays free for everyone — Pro never sells garage value or scan power.":
+            "بدون إعلانات، مع سجل وإحصاءات تحدي الأريكة وسمات المجموعة. المسح يبقى مجانيًا للجميع — Pro لا يبيع أبدًا قيمة مرآب أو قوة مسح.",
+        "Monthly": "شهري",
+        "Yearly": "سنوي",
+        "per month": "شهريًا",
+        "per year · best value": "سنويًا · أفضل قيمة",
+        "Start Grand Vault Pro": "ابدأ Grand Vault Pro",
+        "Coming soon — not for sale yet": "قادم قريبًا — غير معروض للبيع بعد",
+        "Cancel anytime in your Apple Account subscriptions. Remove Ads owners keep ads off forever either way.":
+            "ألغِ في أي وقت من اشتراكات حساب Apple. مالكو إزالة الإعلانات تبقى إعلاناتهم متوقفة للأبد في كل الأحوال.",
+        "Grand Vault is free with a small banner on Garage and Leaderboard and an occasional ad after scans. Remove them forever with one purchase.":
+            "Grand Vault مجاني مع شريط صغير في المرآب ولوحة الصدارة وإعلان أحيانًا بعد المسح. أزلها للأبد بشراء واحد.",
     ]
 }
 

@@ -93,6 +93,16 @@ struct TrophyCardView: View {
                     }
                 }
 
+                HStack(spacing: 8) {
+                    if vehicle.isVice {
+                        badge(icon: "bolt.fill", text: tr("Vice vehicle +25%"), color: Theme.pink)
+                    }
+                    if let days = vehicle.streakDaysAtScan, days >= 3 {
+                        badge(icon: "flame.fill", text: trf("%@-day streak", "\(days)"), color: Theme.gold)
+                    }
+                    badge(icon: "camera.fill", text: tr("Real camera scan"), color: Theme.cyan)
+                }
+
                 if (vehicle.worldFirstBonusUSD ?? 0) > 0 {
                     HStack(spacing: 8) {
                         Image(systemName: "trophy.fill")
@@ -110,7 +120,7 @@ struct TrophyCardView: View {
                     .overlay(Capsule().stroke(Theme.gold.opacity(0.55), lineWidth: 1.2))
                 }
 
-                Text(tr("Scanned with Grand Vault: Car Scanner · AI value estimate"))
+                Text(tr("What car is this? Scanned with Grand Vault: Car Scanner · AI value estimate"))
                     .font(Theme.font(12, .semibold))
                     .foregroundStyle(Theme.textMuted)
                     .lineLimit(1)
@@ -151,6 +161,17 @@ struct TrophyCardView: View {
                                startPoint: .top, endPoint: .bottom)
                     .frame(height: 56)
             }
+    }
+
+    private func badge(icon: String, text: String, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: 11, weight: .bold))
+            Text(text).font(Theme.font(12, .bold)).lineLimit(1)
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 10).frame(height: 30)
+        .background(Capsule().fill(Theme.card))
+        .overlay(Capsule().stroke(color.opacity(0.55), lineWidth: 1))
     }
 
     private var rarityBadge: some View {

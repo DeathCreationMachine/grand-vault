@@ -22,6 +22,15 @@ enum AppConfig {
     static let removeAdsProductID = "com.abdulrahman.grandvault.removeads"
     static let removeAdsFallbackPrice = "$2.99"
 
+    /// Grand Vault Pro subscription (paywall shape only until these
+    /// exact products exist in App Store Connect — the paywall
+    /// shows "Coming soon" and cannot sell while StoreKit returns
+    /// no product for them).
+    static let proMonthlyProductID = "com.abdulrahman.grandvault.pro.monthly"
+    static let proYearlyProductID = "com.abdulrahman.grandvault.pro.yearly"
+    static let proMonthlyFallbackPrice = "$2.99"
+    static let proYearlyFallbackPrice = "$19.99"
+
     static var googleConfigured: Bool { !googleIOSClientID.hasPrefix("TODO") }
     static var adsConfigured: Bool { !appodealAppKey.hasPrefix("TODO") }
 }

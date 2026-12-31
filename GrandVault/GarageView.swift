@@ -118,6 +118,7 @@ struct GarageSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                         FirstScanTips()
                         PrimaryButton(title: tr("Start scanning")) { goScan() }
+                        CouchChallengeCard()
                     }
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.top, 12)
@@ -125,6 +126,9 @@ struct GarageSheet: View {
                 }
             } else {
                 ScrollView {
+                    CouchChallengeCard()
+                        .padding(.horizontal, Theme.pagePadding)
+                        .padding(.bottom, 16)
                     CollectionProgressCard()
                         .padding(.horizontal, Theme.pagePadding)
                         .padding(.bottom, 16)
@@ -556,6 +560,159 @@ struct FirstScanTips: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+    }
+}
+
+// MARK: - Couch daily car challenge
+//
+// Playable from the couch, no camera needed: one deterministic
+// Vice-catalog car a day, silhouette + honest clues, four choices,
+// one guess. Couch points are a separate practice score — they
+// NEVER add garage value, scans, or World First claims, and the
+// card says so. That keeps the scanner economy honest while
+// giving drivers a daily reason to open the app indoors.
+struct CouchChallengeCard: View {
+    @AppStorage("couchLastDay") private var lastDay = ""
+    @AppStorage("couchLastPick") private var lastPick = ""
+    @AppStorage("couchPoints") private var points = 0
+    @AppStorage("couchPlayed") private var played = 0
+    @AppStorage("couchCorrect") private var correctCount = 0
+
+    private var today: String { DayKey.today }
+
+    /// Deterministic daily pick + 3 same-category distractors.
+    private var challenge: (answer: ViceVehicle, choices: [ViceVehicle]) {
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in ("couch|" + today).utf8 {
+            hash ^= UInt64(byte); hash = hash &* 0x100000001b3
+        }
+        var rng = SeededRNG(seed: hash)
+        let all = ViceCatalog.all
+        let answer = all[Int(rng.next() % UInt64(max(all.count, 1)))]
+        var pool = all.filter { $0.category == answer.category && $0.id != answer.id }
+        if pool.count < 3 { pool = all.filter { $0.id != answer.id } }
+        var picks: [ViceVehicle] = []
+        while picks.count < 3, !pool.isEmpty {
+            picks.append(pool.remove(at: Int(rng.next() % UInt64(pool.count))))
+        }
+        var choices = picks + [answer]
+        for i in stride(from: choices.count - 1, through: 1, by: -1) {
+            choices.swapAt(i, Int(rng.next() % UInt64(i + 1)))
+        }
+        return (answer, choices)
+    }
+
+    private var answeredToday: Bool { lastDay == today }
+    private var wasCorrect: Bool { answeredToday && lastPick == challenge.answer.id }
+
+    var body: some View {
+        let c = challenge
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "sofa.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Theme.gold)
+                Text(tr("Daily couch challenge"))
+                    .font(Theme.display(18, .heavy))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+                Text(trf("%@ pts", "\(points)"))
+                    .font(Theme.font(13, .bold))
+                    .foregroundStyle(Theme.gold)
+            }
+            Text(tr("No camera needed. Guess today's car from the silhouette and clues — practice points only, they never add garage value."))
+                .font(Theme.font(13))
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ZStack {
+                RoundedRectangle(cornerRadius: 12).fill(Theme.raised)
+                VehicleSilhouette(category: c.answer.category, found: answeredToday)
+                    .padding(.horizontal, 36).padding(.vertical, 18)
+            }
+            .frame(height: 110)
+            HStack(spacing: 8) {
+                clue(tr(c.answer.category))
+                clue(trf("%@ seats", "\(c.answer.seats)"))
+                clue(trf("%@ hp", "\(c.answer.powerHp)"))
+                clue(valueBand(c.answer.valueUSD))
+            }
+            ForEach(c.choices) { choice in
+                Button { pick(choice, answer: c.answer) } label: {
+                    HStack {
+                        Text(choice.fictionalName)
+                            .font(Theme.font(15, .bold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer()
+                        if answeredToday && choice.id == c.answer.id {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(Theme.mint)
+                        } else if answeredToday && choice.id == lastPick {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(Theme.pink)
+                        }
+                    }
+                    .padding(.horizontal, 14).frame(height: 46)
+                    .background(RoundedRectangle(cornerRadius: Theme.controlRadius).fill(Theme.raised))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius)
+                        .stroke(answeredToday && choice.id == c.answer.id
+                                ? Theme.mint.opacity(0.7) : Theme.hairline, lineWidth: 1.2))
+                }
+                .buttonStyle(PressButtonStyle())
+                .disabled(answeredToday)
+            }
+            if answeredToday {
+                Text(wasCorrect
+                     ? trf("Correct — it was the %@ (%@). +100 couch points. New car tomorrow.", c.answer.fictionalName, c.answer.realName)
+                     : trf("It was the %@ (%@). New car tomorrow — scan a real one to grow your garage.", c.answer.fictionalName, c.answer.realName))
+                    .font(Theme.font(13, .bold))
+                    .foregroundStyle(wasCorrect ? Theme.mint : Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 12) {
+                    Text(trf("Couch record: %@/%@ correct", "\(correctCount)", "\(played)"))
+                        .font(Theme.font(12, .bold)).foregroundStyle(Theme.textMuted)
+                    Spacer()
+                    ShareLink(item: trf("I %@ today's Grand Vault couch challenge. What car is this? Scan real cars and build your garage.", wasCorrect ? tr("solved") : tr("played"))) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.and.arrow.up")
+                            Text(tr("Share")).font(Theme.font(13, .bold))
+                        }.foregroundStyle(Theme.gold)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .cardSurface()
+    }
+
+    private func clue(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.font(12, .bold))
+            .foregroundStyle(Theme.cyan)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(Capsule().fill(Theme.raised))
+            .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+    }
+
+    private func valueBand(_ v: Int) -> String {
+        switch v {
+        case ..<30_000: return tr("Under $30K")
+        case ..<60_000: return "$30K–$60K"
+        case ..<120_000: return "$60K–$120K"
+        default: return tr("$120K+")
+        }
+    }
+
+    private func pick(_ choice: ViceVehicle, answer: ViceVehicle) {
+        guard !answeredToday else { return }
+        lastDay = today
+        lastPick = choice.id
+        played += 1
+        if choice.id == answer.id {
+            points += 100
+            correctCount += 1
         }
     }
 }
