@@ -45,7 +45,7 @@ jobs:
           cp -R "$SRC/GiftForStranger" "$SRC/GiftForStranger.xcodeproj" app/
           if [ -f "$SRC/icon-1024.png.b64" ]; then base64 --decode -i "$SRC/icon-1024.png.b64" -o app/GiftForStranger/Assets.xcassets/AppIcon.appiconset/icon-1024.png; echo "Icon restored from icon-1024.png.b64"; fi
           ls -l app/GiftForStranger/Assets.xcassets/AppIcon.appiconset/
-          find app -type f | sort
+          if [ -d app-src/GiftForStranger ]; then cp -v app-src/GiftForStranger/*.swift app/GiftForStranger/; echo LOOSE_SWIFT_OVERLAY_APPLIED; fi;           find app -type f | sort
           BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
           echo "Build number: $BUILD_NUMBER"
