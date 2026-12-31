@@ -152,9 +152,12 @@ struct AdBannerSlot: View {
     @EnvironmentObject var ads: AdsManager
 
     var body: some View {
-        if ads.adsEnabled {
+        // Reserve space ONLY once a banner is actually ready.
+        // Reserving 154pt unconditionally shrank every tab's
+        // scroll viewport into a square above a black dead area.
+        if ads.adsEnabled && ads.bannerReady {
             Color.clear
-                .frame(height: 50 + Theme.tabClearance)
+                .frame(height: 50)
                 .frame(maxWidth: .infinity)
                 .background(Theme.barBg)
                 .onAppear { ads.showBannerIfNeeded() }

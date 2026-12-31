@@ -581,6 +581,8 @@ enum L10n {
         "Live rankings coming soon — no fake rivals, ever.": "التصنيفات الحية قريبًا — لا منافسين وهميين أبدًا.",
         "Compare garages with a friend": "قارن المرائب مع صديق",
         "Daily couch challenge": "تحدي الأريكة اليومي",
+        "Guess today's real car from its photo. Practice points only.": "خمّن سيارة اليوم الحقيقية من صورتها. نقاط تدريبية فقط.",
+        "Photo: %@ · Wikimedia Commons": "الصورة: %@ · ويكيميديا كومنز",
         "%@ pts": "%@ نقطة",
         "No camera needed. Guess today's car from the silhouette and clues — practice points only, they never add garage value.":
             "بدون كاميرا. خمّن سيارة اليوم من الشكل والتلميحات — نقاط تدريب فقط، لا تضيف أبدًا إلى قيمة المرآب.",

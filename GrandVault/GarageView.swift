@@ -572,6 +572,24 @@ struct FirstScanTips: View {
 // NEVER add garage value, scans, or World First claims, and the
 // card says so. That keeps the scanner economy honest while
 // giving drivers a daily reason to open the app indoors.
+struct CouchCar: Identifiable {
+    let id: String; let realName: String; let category: String
+    let seats: Int; let origin: String; let credit: String
+    static let all: [CouchCar] = [
+        .init(id: "mustang", realName: "Ford Mustang GT", category: "Coupes", seats: 4, origin: "American", credit: "John Robert McPherson · CC0"),
+        .init(id: "porsche911", realName: "Porsche 911 Carrera", category: "Sports", seats: 4, origin: "German", credit: "David Villarreal Fernández · CC BY-SA 2.0"),
+        .init(id: "wrangler", realName: "Jeep Wrangler", category: "Off-Road", seats: 5, origin: "American", credit: "Dinkun Chen · CC BY-SA 4.0"),
+        .init(id: "model3", realName: "Tesla Model 3", category: "Sedans", seats: 5, origin: "American", credit: "Alexander-93 · CC BY-SA 4.0"),
+        .init(id: "f150", realName: "Ford F-150 Lightning", category: "Utility", seats: 5, origin: "American", credit: "Alexander-93 · CC BY-SA 4.0"),
+        .init(id: "corvette", realName: "Chevrolet Corvette", category: "Sports", seats: 2, origin: "American", credit: "Virtual-Pano · CC BY-SA 4.0"),
+        .init(id: "gclass", realName: "Mercedes-Benz G-Class", category: "SUVs", seats: 5, origin: "German", credit: "Alexander Migl · CC BY-SA 4.0"),
+        .init(id: "miata", realName: "Mazda MX-5 Miata", category: "Sports", seats: 2, origin: "Japanese", credit: "MercurySable99 · CC BY-SA 4.0"),
+        .init(id: "charger", realName: "Dodge Charger SRT", category: "Muscle", seats: 5, origin: "American", credit: "OWS Photography · CC BY 4.0"),
+        .init(id: "beetle", realName: "Volkswagen New Beetle", category: "Compacts", seats: 4, origin: "German", credit: "PantheraLeo1359531 · CC BY 4.0"),
+        .init(id: "mini", realName: "Classic Mini", category: "Compacts", seats: 4, origin: "British", credit: "DeFacto · CC BY-SA 2.5"),
+    ]
+}
+
 struct CouchChallengeCard: View {
     @AppStorage("couchLastDay") private var lastDay = ""
     @AppStorage("couchLastPick") private var lastPick = ""
@@ -582,17 +600,17 @@ struct CouchChallengeCard: View {
     private var today: String { DayKey.today }
 
     /// Deterministic daily pick + 3 same-category distractors.
-    private var challenge: (answer: ViceVehicle, choices: [ViceVehicle]) {
+    private var challenge: (answer: CouchCar, choices: [CouchCar]) {
         var hash: UInt64 = 0xcbf29ce484222325
         for byte in ("couch|" + today).utf8 {
             hash ^= UInt64(byte); hash = hash &* 0x100000001b3
         }
         var rng = SeededRNG(seed: hash)
-        let all = ViceCatalog.all
+        let all = CouchCar.all
         let answer = all[Int(rng.next() % UInt64(max(all.count, 1)))]
         var pool = all.filter { $0.category == answer.category && $0.id != answer.id }
         if pool.count < 3 { pool = all.filter { $0.id != answer.id } }
-        var picks: [ViceVehicle] = []
+        var picks: [CouchCar] = []
         while picks.count < 3, !pool.isEmpty {
             picks.append(pool.remove(at: Int(rng.next() % UInt64(pool.count))))
         }
@@ -621,21 +639,28 @@ struct CouchChallengeCard: View {
                     .font(Theme.font(13, .bold))
                     .foregroundStyle(Theme.gold)
             }
-            Text(tr("Guess today's real car from its shape. Practice points only."))
+            Text(tr("Guess today's real car from its photo. Practice points only."))
                 .font(Theme.font(13))
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            ZStack {
-                RoundedRectangle(cornerRadius: 12).fill(Theme.raised)
-                VehicleSilhouette(category: c.answer.category, found: answeredToday)
-                    .padding(.horizontal, 18).padding(.vertical, 10)
-            }
-            .frame(height: 150)
+            // Real licensed photo (Wikimedia Commons, credit below),
+            // never a drawn car. Slight blur until answered keeps
+            // badges/plates from giving it away instantly.
+            Image("CouchCar-\(c.answer.id)")
+                .resizable().scaledToFill()
+                .frame(height: 210).frame(maxWidth: .infinity)
+                .clipped()
+                .blur(radius: answeredToday ? 0 : 2.5)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.hairline, lineWidth: 1))
+            Text(trf("Photo: %@ · Wikimedia Commons", c.answer.credit))
+                .font(Theme.font(10)).foregroundStyle(Theme.textMuted)
+                .lineLimit(1).minimumScaleFactor(0.7)
             HStack(spacing: 8) {
                 clue(tr(c.answer.category))
                 clue(tr(bodyStyle(c.answer.category)))
                 clue(trf("%@ seats", "\(c.answer.seats)"))
-                clue(tr(origin(c.answer.realName)))
+                clue(tr(c.answer.origin))
             }
             ForEach(c.choices) { choice in
                 Button { pick(choice, answer: c.answer) } label: {
@@ -733,7 +758,7 @@ struct CouchChallengeCard: View {
         }
     }
 
-    private func pick(_ choice: ViceVehicle, answer: ViceVehicle) {
+    private func pick(_ choice: CouchCar, answer: CouchCar) {
         guard !answeredToday else { return }
         lastDay = today
         lastPick = choice.id
