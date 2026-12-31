@@ -43,6 +43,8 @@ jobs:
           base64 --decode -i app-src/icon-1024.png.b64 -o app/QuduratSteps/Assets.xcassets/AppIcon.appiconset/icon-1024.png
           base64 --decode -i app-src/owl.png.b64 -o app/QuduratSteps/Assets.xcassets/OwlMascot.imageset/OwlMascot.png
           base64 --decode -i app-src/hero.png.b64 -o app/QuduratSteps/Assets.xcassets/HeroStudents.imageset/HeroStudents.png
+          printf '%s' '{"images":[{"filename":"icon-1024.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > app/QuduratSteps/Assets.xcassets/AppIcon.appiconset/Contents.json
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" app/QuduratSteps/Info.plist || /usr/libexec/PlistBuddy -c "Set :CFBundleIconName AppIcon" app/QuduratSteps/Info.plist
           ls -l app/QuduratSteps/Assets.xcassets/AppIcon.appiconset/
           BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
