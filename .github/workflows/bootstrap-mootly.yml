@@ -1,0 +1,121 @@
+name: Bootstrap Mootly TestFlight
+# Lives in DeathCreationMachine/grand-vault (secrets already there).
+# Clones DeathCreationMachine/mootly, unzips mootly-upload.zip, builds.
+# Manual only. Switch runner label if one is full (macos-15 / macos-15-intel).
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "compile = unsigned simulator check; upload = signed TestFlight"
+        type: choice
+        options: [compile, upload]
+        default: compile
+      runner:
+        description: "Mac runner label (switch if full)"
+        type: choice
+        options: [macos-15, macos-15-intel, macos-26]
+        default: macos-15
+env:
+  BUNDLE_ID: com.abdulrahman.mootly
+  TEAM_ID: "3Q2CW6XXSL"
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Fetch Mootly source
+        run: |
+          git clone --depth 1 https://github.com/DeathCreationMachine/mootly.git app-src
+          ZIP=$(find app-src -maxdepth 2 -name 'mootly-upload.zip' | head -1)
+          mkdir -p app
+          if [ -n "$ZIP" ]; then
+            unzip -q "$ZIP" -d app
+          else
+            cp -R app-src/. app/
+          fi
+          ls app
+          test -d app/Mootly.xcodeproj
+      - name: Restore app icon
+        working-directory: app
+        run: |
+          if [ -f icon-1024.png.b64 ]; then
+            base64 --decode -i icon-1024.png.b64 -o Mootly/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          fi
+          test -s Mootly/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+      - name: Select latest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+      - name: Simulator compile check (unsigned)
+        if: inputs.mode == 'compile'
+        working-directory: app
+        run: |
+          set -o pipefail
+          xcodebuild build -project Mootly.xcodeproj -scheme Mootly -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 | tee $RUNNER_TEMP/sim.log | grep -E "error:|BUILD" | head -100
+      - name: Install certificate and provisioning profile
+        if: inputs.mode == 'upload'
+        env:
+          DIST_P12_B64: ${{ secrets.DIST_P12_B64 }}
+          DIST_P12_PASSWORD: ${{ secrets.DIST_P12_PASSWORD }}
+          PROFILES_TGZ_B64: ${{ secrets.PROFILES_TGZ_B64 }}
+        run: |
+          CERT_PATH=$RUNNER_TEMP/cert.p12
+          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 16)
+          echo "KEYCHAIN_PASSWORD=$KEYCHAIN_PASSWORD" >> $GITHUB_ENV
+          echo -n "$DIST_P12_B64" | base64 --decode -o $CERT_PATH
+          mkdir -p $RUNNER_TEMP/profiles
+          echo -n "$PROFILES_TGZ_B64" | base64 --decode | tar -xz -C $RUNNER_TEMP/profiles
+          PROFILE_PATH=$(find $RUNNER_TEMP/profiles -name "$BUNDLE_ID.mobileprovision" | head -1)
+          test -n "$PROFILE_PATH" || { echo "Profile for $BUNDLE_ID not found"; find $RUNNER_TEMP/profiles -type f; exit 1; }
+          security create-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+          security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+          security import $CERT_PATH -P "$DIST_P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
+          security list-keychain -d user -s $KEYCHAIN_PATH
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          UUID=$(security cms -D -i $PROFILE_PATH | plutil -extract UUID raw -)
+          cp $PROFILE_PATH ~/Library/MobileDevice/Provisioning\ Profiles/$UUID.mobileprovision
+          echo "PROFILE_UUID=$UUID" >> $GITHUB_ENV
+      - name: Archive
+        if: inputs.mode == 'upload'
+        working-directory: app
+        run: |
+          NEXT=$((100 + GITHUB_RUN_NUMBER))
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*/CURRENT_PROJECT_VERSION = $NEXT/" Mootly.xcodeproj/project.pbxproj
+          echo "Build number: $NEXT"
+          sed -i '' "s/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual; DEVELOPMENT_TEAM = $TEAM_ID; CODE_SIGN_IDENTITY = \"Apple Distribution\"; PROVISIONING_PROFILE_SPECIFIER = $PROFILE_UUID;/" Mootly.xcodeproj/project.pbxproj
+          xcodebuild archive -project Mootly.xcodeproj -scheme Mootly -configuration Release -destination 'generic/platform=iOS' -archivePath $RUNNER_TEMP/Mootly.xcarchive
+      - name: Export IPA
+        if: inputs.mode == 'upload'
+        run: |
+          cat > $RUNNER_TEMP/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key><dict>
+              <key>$BUNDLE_ID</key><string>$PROFILE_UUID</string>
+            </dict>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/Mootly.xcarchive -exportOptionsPlist $RUNNER_TEMP/ExportOptions.plist -exportPath $RUNNER_TEMP/export
+      - name: Upload to TestFlight
+        if: inputs.mode == 'upload'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          mkdir -p ~/private_keys
+          if echo -n "$ASC_KEY_P8" | base64 --decode -o ~/private_keys/AuthKey_$ASC_KEY_ID.p8 2>/dev/null && grep -q "BEGIN" ~/private_keys/AuthKey_$ASC_KEY_ID.p8; then echo "ASC key decoded from base64"; else printf '%s' "$ASC_KEY_P8" > ~/private_keys/AuthKey_$ASC_KEY_ID.p8; fi
+          IPA=$(ls $RUNNER_TEMP/export/*.ipa | head -1)
+          xcrun altool --upload-app --type ios --file "$IPA" --apiKey $ASC_KEY_ID --apiIssuer $ASC_ISSUER_ID 2>&1 | tee $RUNNER_TEMP/altool.log
+          grep -q "UPLOAD SUCCEEDED" $RUNNER_TEMP/altool.log || { echo "::error::altool did not report UPLOAD SUCCEEDED - treating upload as failed"; exit 1; }
+      - name: Clean up keychain
+        if: always()
+        run: security delete-keychain $RUNNER_TEMP/app-signing.keychain-db || true
