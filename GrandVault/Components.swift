@@ -385,77 +385,159 @@ struct VehicleSilhouette: View {
     let category: String
     var found: Bool = false
 
+    private var bodyColor: Color { found ? Theme.mint : Color(red:0.62,green:0.78,blue:0.92) }
+
     var body: some View {
         Canvas { context, size in
-            let path = Self.path(category: category, in: size)
-            context.fill(path, with: .color(found ? Theme.mint : Theme.textMuted))
-            // Wheels cut out in the surface colour behind the silhouette.
-            for cx in Self.wheelCenters(category: category) {
-                let r = size.height * 0.11
-                let rect = CGRect(x: size.width * cx - r, y: size.height * 0.80 - r,
-                                  width: r * 2, height: r * 2)
-                context.fill(Path(ellipseIn: rect), with: .color(Theme.raised))
-                let hub = rect.insetBy(dx: r * 0.55, dy: r * 0.55)
-                context.fill(Path(ellipseIn: hub),
-                             with: .color(found ? Theme.textMuted : Theme.textSecondary))
+            // Ground shadow
+            context.fill(Path(ellipseIn: CGRect(x:size.width*0.06,y:size.height*0.86,width:size.width*0.88,height:size.height*0.09)),
+                         with:.color(.black.opacity(0.35)))
+            switch category {
+            case "Motorcycles": drawMotorcycle(context,size)
+            case "Industrial": drawTractor(context,size)
+            case "Other": drawPlane(context,size)
+            case "Service": drawBoxTruck(context,size)
+            default: drawCar(context,size)
             }
         }
     }
 
-    static func wheelCenters(category: String) -> [CGFloat] {
-        switch category {
-        case "Motorcycles": return [0.22, 0.78]
-        case "Other": return []
-        default: return [0.24, 0.76]
+    private func pt(_ x:CGFloat,_ y:CGFloat,_ s:CGSize)->CGPoint{CGPoint(x:x*s.width,y:y*s.height)}
+    private func smooth(_ pts:[(CGFloat,CGFloat)],_ s:CGSize)->Path{
+        var path=Path(); guard pts.count>2 else {return path}
+        let p=pts.map{pt($0.0,$0.1,s)}
+        path.move(to:CGPoint(x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2))
+        for i in 1..<p.count{
+            let next=p[(i+1)%p.count]
+            path.addQuadCurve(to:CGPoint(x:(p[i].x+next.x)/2,y:(p[i].y+next.y)/2),control:p[i])
         }
+        path.closeSubpath(); return path
+    }
+    private func poly(_ pts:[(CGFloat,CGFloat)],_ s:CGSize)->Path{
+        var path=Path(); path.move(to:pt(pts[0].0,pts[0].1,s))
+        for q in pts.dropFirst(){path.addLine(to:pt(q.0,q.1,s))}; path.closeSubpath(); return path
+    }
+    private func wheel(_ c:GraphicsContext,_ s:CGSize,_ cx:CGFloat,_ r:CGFloat,_ cy:CGFloat=0.80){
+        let R=r*s.height
+        // arch cut
+        c.fill(Path(ellipseIn:CGRect(x:cx*s.width-R*1.18,y:cy*s.height-R*1.18,width:R*2.36,height:R*2.36)),with:.color(Theme.raised))
+        c.fill(Path(ellipseIn:CGRect(x:cx*s.width-R,y:cy*s.height-R,width:R*2,height:R*2)),with:.color(Color(red:0.03,green:0.05,blue:0.09)))
+        c.stroke(Path(ellipseIn:CGRect(x:cx*s.width-R,y:cy*s.height-R,width:R*2,height:R*2)),with:.color(bodyColor.opacity(0.55)),lineWidth:max(1.5,s.height*0.018))
+        let h=R*0.42
+        c.fill(Path(ellipseIn:CGRect(x:cx*s.width-h,y:cy*s.height-h,width:h*2,height:h*2)),with:.color(Color(red:0.75,green:0.83,blue:0.90)))
+        let hub=R*0.16
+        c.fill(Path(ellipseIn:CGRect(x:cx*s.width-hub,y:cy*s.height-hub,width:hub*2,height:hub*2)),with:.color(Theme.bg))
+    }
+    private func windows(_ c:GraphicsContext,_ s:CGSize,_ shapes:[[(CGFloat,CGFloat)]]){
+        for w in shapes{ c.fill(smooth(w,s),with:.color(Theme.bg.opacity(0.88))) }
+    }
+    private func detailLine(_ c:GraphicsContext,_ s:CGSize,_ a:(CGFloat,CGFloat),_ b:(CGFloat,CGFloat)){
+        var p=Path(); p.move(to:pt(a.0,a.1,s)); p.addLine(to:pt(b.0,b.1,s))
+        c.stroke(p,with:.color(Theme.bg.opacity(0.45)),lineWidth:max(1.2,s.height*0.014))
+    }
+    private func headlight(_ c:GraphicsContext,_ s:CGSize,_ x:CGFloat=0.945,_ y:CGFloat=0.60){
+        c.fill(Path(ellipseIn:CGRect(x:x*s.width-3,y:y*s.height-3,width:7,height:6)),with:.color(Theme.gold))
     }
 
-    /// Normalised body outlines (x, y in 0...1, y down). Original shapes.
-    static func outline(category: String) -> [(CGFloat, CGFloat)] {
-        switch category {
-        case "SUVs", "Off-Road", "Emergency":
-            return [(0.04,0.78),(0.05,0.55),(0.10,0.50),(0.18,0.30),(0.26,0.24),(0.72,0.24),
-                    (0.82,0.28),(0.94,0.42),(0.96,0.55),(0.96,0.78),(0.86,0.80),(0.66,0.80),
-                    (0.34,0.80),(0.14,0.80)]
-        case "Vans", "Service":
-            return [(0.05,0.78),(0.05,0.30),(0.10,0.24),(0.62,0.24),(0.80,0.34),(0.94,0.52),
-                    (0.95,0.78),(0.86,0.80),(0.66,0.80),(0.34,0.80),(0.14,0.80)]
+    private func drawCar(_ c:GraphicsContext,_ s:CGSize){
+        let outline:[(CGFloat,CGFloat)]; let glass:[[(CGFloat,CGFloat)]]; var wr:CGFloat=0.115; var wy:CGFloat=0.80
+        switch category{
+        case "Super":
+            outline=[(0.03,0.74),(0.05,0.63),(0.16,0.57),(0.30,0.50),(0.40,0.34),(0.54,0.29),(0.68,0.36),(0.84,0.47),(0.95,0.55),(0.97,0.64),(0.97,0.78),(0.88,0.81),(0.12,0.81),(0.04,0.79)]
+            glass=[[(0.42,0.48),(0.47,0.36),(0.55,0.33),(0.65,0.40),(0.72,0.48)]]
+        case "Sports":
+            outline=[(0.03,0.75),(0.06,0.61),(0.20,0.54),(0.34,0.42),(0.44,0.31),(0.58,0.29),(0.70,0.38),(0.82,0.48),(0.94,0.56),(0.97,0.65),(0.97,0.79),(0.12,0.81),(0.04,0.79)]
+            glass=[[(0.40,0.50),(0.47,0.35),(0.57,0.33),(0.66,0.41),(0.73,0.50)]]
+        case "Coupes":
+            outline=[(0.03,0.76),(0.05,0.60),(0.16,0.54),(0.30,0.44),(0.42,0.30),(0.58,0.28),(0.74,0.40),(0.90,0.52),(0.96,0.60),(0.96,0.79),(0.12,0.81),(0.04,0.79)]
+            glass=[[(0.38,0.51),(0.45,0.34),(0.57,0.32),(0.69,0.42),(0.76,0.51)]]
+        case "Muscle":
+            outline=[(0.03,0.76),(0.04,0.56),(0.10,0.52),(0.30,0.50),(0.38,0.33),(0.46,0.29),(0.62,0.29),(0.70,0.46),(0.88,0.50),(0.97,0.56),(0.97,0.79),(0.12,0.81),(0.04,0.79)]
+            glass=[[(0.41,0.48),(0.45,0.34),(0.60,0.33),(0.66,0.48)]]
+        case "Sedans":
+            outline=[(0.03,0.76),(0.05,0.60),(0.16,0.55),(0.28,0.52),(0.38,0.33),(0.46,0.29),(0.64,0.29),(0.74,0.48),(0.90,0.53),(0.96,0.60),(0.96,0.79),(0.12,0.81),(0.04,0.79)]
+            glass=[[(0.40,0.50),(0.45,0.34),(0.53,0.33),(0.53,0.50)],[(0.56,0.50),(0.56,0.33),(0.63,0.34),(0.70,0.50)]]
+        case "Compacts":
+            outline=[(0.06,0.76),(0.08,0.58),(0.20,0.53),(0.30,0.50),(0.40,0.31),(0.50,0.27),(0.70,0.29),(0.82,0.42),(0.92,0.54),(0.95,0.66),(0.94,0.79),(0.14,0.81),(0.07,0.79)]
+            glass=[[(0.42,0.49),(0.47,0.33),(0.56,0.32),(0.56,0.49)],[(0.59,0.49),(0.59,0.32),(0.69,0.34),(0.78,0.49)]]
+            wr=0.105
+        case "SUVs":
+            outline=[(0.04,0.77),(0.05,0.50),(0.10,0.44),(0.20,0.26),(0.28,0.21),(0.74,0.21),(0.84,0.27),(0.93,0.42),(0.96,0.52),(0.96,0.79),(0.12,0.81),(0.05,0.79)]
+            glass=[[(0.24,0.42),(0.30,0.26),(0.44,0.25),(0.44,0.42)],[(0.47,0.42),(0.47,0.25),(0.62,0.25),(0.62,0.42)],[(0.65,0.42),(0.65,0.25),(0.74,0.27),(0.82,0.42)]]
+            wr=0.12
+        case "Off-Road":
+            outline=[(0.04,0.75),(0.04,0.34),(0.08,0.29),(0.62,0.29),(0.68,0.31),(0.72,0.46),(0.90,0.48),(0.96,0.54),(0.96,0.77),(0.12,0.80),(0.05,0.78)]
+            glass=[[(0.10,0.45),(0.11,0.33),(0.30,0.33),(0.30,0.45)],[(0.33,0.45),(0.33,0.33),(0.52,0.33),(0.52,0.45)],[(0.55,0.45),(0.55,0.33),(0.63,0.34),(0.67,0.45)]]
+            wr=0.13; wy=0.79
+        case "Emergency":
+            outline=[(0.04,0.77),(0.05,0.50),(0.10,0.44),(0.20,0.26),(0.28,0.21),(0.74,0.21),(0.84,0.27),(0.93,0.42),(0.96,0.52),(0.96,0.79),(0.12,0.81),(0.05,0.79)]
+            glass=[[(0.24,0.42),(0.30,0.26),(0.48,0.25),(0.48,0.42)],[(0.51,0.42),(0.51,0.25),(0.68,0.26),(0.80,0.42)]]
+            wr=0.12
+        case "Vans":
+            outline=[(0.05,0.77),(0.05,0.32),(0.09,0.25),(0.58,0.23),(0.76,0.31),(0.91,0.50),(0.95,0.60),(0.95,0.79),(0.13,0.81),(0.06,0.79)]
+            glass=[[(0.12,0.42),(0.13,0.29),(0.34,0.28),(0.34,0.42)],[(0.37,0.42),(0.37,0.28),(0.56,0.27),(0.56,0.42)],[(0.62,0.42),(0.66,0.30),(0.76,0.36),(0.85,0.48),(0.68,0.47)]]
+            wr=0.11
         case "Utility":
-            return [(0.04,0.78),(0.05,0.52),(0.16,0.48),(0.24,0.28),(0.30,0.24),(0.52,0.24),
-                    (0.58,0.48),(0.94,0.48),(0.96,0.55),(0.96,0.78),(0.86,0.80),(0.66,0.80),
-                    (0.34,0.80),(0.14,0.80)]
-        case "Motorcycles":
-            return [(0.10,0.72),(0.20,0.52),(0.34,0.46),(0.44,0.34),(0.58,0.36),(0.68,0.28),
-                    (0.78,0.30),(0.86,0.55),(0.90,0.72),(0.80,0.76),(0.60,0.70),(0.40,0.70),
-                    (0.22,0.76)]
-        case "Super", "Sports":
-            return [(0.03,0.76),(0.06,0.60),(0.20,0.52),(0.38,0.34),(0.55,0.30),(0.72,0.38),
-                    (0.90,0.48),(0.97,0.58),(0.97,0.76),(0.86,0.79),(0.66,0.79),(0.34,0.79),
-                    (0.14,0.79)]
-        case "Industrial":
-            return [(0.08,0.78),(0.08,0.45),(0.20,0.42),(0.26,0.20),(0.48,0.20),(0.54,0.42),
-                    (0.78,0.42),(0.90,0.55),(0.92,0.78),(0.84,0.80),(0.64,0.80),(0.34,0.80),
-                    (0.16,0.80)]
-        case "Other":
-            return [(0.06,0.62),(0.30,0.52),(0.44,0.34),(0.58,0.34),(0.66,0.50),(0.92,0.44),
-                    (0.96,0.52),(0.80,0.62),(0.62,0.66),(0.40,0.70),(0.16,0.70)]
-        default: // Coupes, Muscle, Sedans, Compacts
-            return [(0.04,0.77),(0.06,0.58),(0.16,0.52),(0.30,0.32),(0.42,0.27),(0.62,0.27),
-                    (0.76,0.42),(0.92,0.50),(0.96,0.60),(0.96,0.77),(0.86,0.80),(0.66,0.80),
-                    (0.34,0.80),(0.14,0.80)]
+            outline=[(0.03,0.76),(0.04,0.50),(0.50,0.50),(0.54,0.30),(0.60,0.26),(0.76,0.26),(0.84,0.44),(0.95,0.50),(0.97,0.60),(0.97,0.79),(0.12,0.81),(0.04,0.79)]
+            glass=[[(0.57,0.46),(0.59,0.31),(0.68,0.30),(0.68,0.46)],[(0.71,0.46),(0.71,0.30),(0.76,0.31),(0.81,0.46)]]
+            wr=0.12
+        default:
+            outline=[(0.03,0.76),(0.05,0.60),(0.16,0.54),(0.30,0.44),(0.42,0.30),(0.58,0.28),(0.74,0.40),(0.90,0.52),(0.96,0.60),(0.96,0.79),(0.12,0.81),(0.04,0.79)]
+            glass=[[(0.38,0.51),(0.45,0.34),(0.57,0.32),(0.69,0.42),(0.76,0.51)]]
         }
+        c.fill(smooth(outline,s),with:.color(bodyColor))
+        windows(c,s,glass)
+        // Door shut line + handle
+        detailLine(c,s,(0.55,0.50),(0.55,0.76))
+        detailLine(c,s,(0.48,0.55),(0.53,0.55))
+        if category=="Utility"{ detailLine(c,s,(0.06,0.56),(0.48,0.56)) }
+        if category=="Off-Road"{
+            detailLine(c,s,(0.12,0.24),(0.60,0.24)) // roof rail
+            c.fill(Path(ellipseIn:CGRect(x:0.005*s.width,y:0.42*s.height,width:0.045*s.width,height:0.24*s.height)),with:.color(Theme.bg.opacity(0.8))) // spare
+        }
+        if category=="Emergency"{
+            c.fill(Path(roundedRect:CGRect(x:0.36*s.width,y:0.13*s.height,width:0.30*s.width,height:0.055*s.height),cornerRadius:4),with:.color(Theme.pink))
+            c.fill(Path(roundedRect:CGRect(x:0.36*s.width,y:0.13*s.height,width:0.15*s.width,height:0.055*s.height),cornerRadius:4),with:.color(Theme.cyan))
+        }
+        headlight(c,s,0.945, category=="SUVs"||category=="Vans" ? 0.55 : 0.62)
+        wheel(c,s,0.24,wr,wy); wheel(c,s,0.76,wr,wy)
     }
 
-    static func path(category: String, in size: CGSize) -> Path {
-        let outlinePoints = outline(category: category)
-        var path = Path()
-        guard let first = outlinePoints.first else { return path }
-        path.move(to: CGPoint(x: first.0 * size.width, y: first.1 * size.height))
-        for pt in outlinePoints.dropFirst() {
-            path.addLine(to: CGPoint(x: pt.0 * size.width, y: pt.1 * size.height))
-        }
-        path.closeSubpath()
-        return path
+    private func drawBoxTruck(_ c:GraphicsContext,_ s:CGSize){
+        // Cargo box
+        c.fill(Path(roundedRect:CGRect(x:0.03*s.width,y:0.16*s.height,width:0.55*s.width,height:0.62*s.height),cornerRadius:6),with:.color(bodyColor))
+        detailLine(c,s,(0.07,0.24),(0.54,0.24)); detailLine(c,s,(0.07,0.70),(0.54,0.70))
+        // Cab
+        c.fill(smooth([(0.58,0.78),(0.59,0.30),(0.63,0.25),(0.78,0.25),(0.86,0.42),(0.95,0.52),(0.97,0.62),(0.96,0.79),(0.60,0.80)],s),with:.color(bodyColor))
+        windows(c,s,[[(0.63,0.48),(0.64,0.31),(0.76,0.31),(0.83,0.48)]])
+        detailLine(c,s,(0.62,0.54),(0.62,0.76))
+        headlight(c,s,0.945,0.63)
+        wheel(c,s,0.20,0.105); wheel(c,s,0.42,0.105); wheel(c,s,0.80,0.11)
+    }
+    private func drawMotorcycle(_ c:GraphicsContext,_ s:CGSize){
+        wheel(c,s,0.20,0.17,0.72); wheel(c,s,0.80,0.17,0.72)
+        var frame=Path()
+        frame.move(to:pt(0.20,0.72,s)); frame.addLine(to:pt(0.42,0.48,s)); frame.addLine(to:pt(0.62,0.46,s)); frame.addLine(to:pt(0.80,0.72,s))
+        frame.move(to:pt(0.42,0.48,s)); frame.addLine(to:pt(0.50,0.70,s)); frame.addLine(to:pt(0.68,0.68,s))
+        c.stroke(frame,with:.color(bodyColor),style:StrokeStyle(lineWidth:max(4,s.height*0.055),lineCap:.round,lineJoin:.round))
+        c.fill(smooth([(0.34,0.46),(0.44,0.36),(0.60,0.36),(0.66,0.44),(0.52,0.50),(0.38,0.50)],s),with:.color(bodyColor)) // tank
+        detailLine(c,s,(0.24,0.40),(0.40,0.42)) // seat
+        var fork=Path(); fork.move(to:pt(0.80,0.72,s)); fork.addLine(to:pt(0.68,0.30,s)); fork.addLine(to:pt(0.62,0.26,s))
+        c.stroke(fork,with:.color(bodyColor),style:StrokeStyle(lineWidth:max(3,s.height*0.04),lineCap:.round,lineJoin:.round))
+    }
+    private func drawTractor(_ c:GraphicsContext,_ s:CGSize){
+        c.fill(smooth([(0.34,0.78),(0.36,0.34),(0.42,0.26),(0.62,0.26),(0.68,0.34),(0.68,0.58),(0.92,0.58),(0.96,0.66),(0.95,0.79),(0.40,0.80)],s),with:.color(bodyColor))
+        windows(c,s,[[(0.41,0.52),(0.43,0.32),(0.61,0.32),(0.63,0.52)]])
+        detailLine(c,s,(0.72,0.30),(0.72,0.56)) // exhaust
+        wheel(c,s,0.34,0.20,0.72); wheel(c,s,0.82,0.115,0.80)
+    }
+    private func drawPlane(_ c:GraphicsContext,_ s:CGSize){
+        c.fill(smooth([(0.04,0.58),(0.20,0.46),(0.55,0.42),(0.88,0.46),(0.97,0.54),(0.88,0.64),(0.40,0.68),(0.14,0.66)],s),with:.color(bodyColor))
+        c.fill(poly([(0.42,0.62),(0.58,0.62),(0.72,0.88),(0.58,0.88)],s),with:.color(bodyColor)) // wing
+        c.fill(poly([(0.06,0.52),(0.16,0.24),(0.24,0.24),(0.24,0.50)],s),with:.color(bodyColor)) // tail
+        windows(c,s,[[(0.62,0.50),(0.68,0.45),(0.80,0.47),(0.84,0.52)]])
+        detailLine(c,s,(0.96,0.34),(0.96,0.74)) // prop
+        wheel(c,s,0.55,0.055,0.86); wheel(c,s,0.78,0.055,0.86)
     }
 }
 

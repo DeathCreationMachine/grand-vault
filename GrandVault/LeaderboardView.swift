@@ -36,7 +36,7 @@ struct LeaderboardSheet: View {
                 .padding(.bottom, 16)
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 12) {
                         if store.realScanCount > 0 {
                             ownGarageCard
                             worldFirstCard
@@ -104,9 +104,8 @@ struct LeaderboardSheet: View {
                 breakdownRow(tr("Vice Vehicles found"),
                              "\(store.viceFoundCount)/\(ViceCatalog.all.count)")
             }
-            Text(tr("Every number here is your real garage. Couch-challenge points are practice only and are never counted."))
+            Text(tr("Real garage only · couch points never counted"))
                 .font(Theme.font(12)).foregroundStyle(Theme.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.card))
@@ -152,7 +151,7 @@ struct LeaderboardSheet: View {
                      : tr("No World First claims yet"))
                     .font(Theme.font(16, .bold))
                     .foregroundStyle(Theme.textPrimary)
-                Text(tr("Be the first driver anywhere to scan a make and model and you claim it for +50% value. Claims are checked by our service when you scan — scan a car nobody has claimed to take yours."))
+                Text(tr("First to scan a make and model claims it for +50% value."))
                     .font(Theme.font(14))
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -164,21 +163,34 @@ struct LeaderboardSheet: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: "trophy")
-                .font(.system(size: 34, weight: .bold))
-                .foregroundStyle(Theme.gold)
-            Text(tr("Be the first on the board"))
-                .font(Theme.display(22, .heavy))
-                .tracking(L10n.tracking(-0.5))
-                .foregroundStyle(Theme.textPrimary)
-            Text(tr("Your garage is empty, so there is nothing to rank yet. Scan your first real car — its value starts your garage, and if nobody has claimed that make and model, the World First is yours."))
-                .font(Theme.font(15))
-                .foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().fill(Theme.gold.opacity(0.16)).frame(width: 52, height: 52)
+                    Image(systemName: "trophy.fill")
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(Theme.gold)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tr("Be the first on the board"))
+                        .font(Theme.display(20, .heavy))
+                        .tracking(L10n.tracking(-0.5))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(tr("Scan your first real car to start your garage."))
+                        .font(Theme.font(14))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 16) {
+                stat(label: tr("Scans"), value: "0")
+                stat(label: tr("Models"), value: "0")
+                stat(label: tr("World First"), value: "0")
+                stat(label: tr("Vice Vehicles found"), value: "0/\(ViceCatalog.all.count)")
+            }
             PrimaryButton(title: tr("Scan your first vehicle")) { goScan() }
         }
-        .padding(18)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface()
     }
@@ -189,18 +201,18 @@ struct LeaderboardSheet: View {
             Image(systemName: "eye")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Theme.cyan)
-            Text(tr("Live rankings are not here yet, so there are no rival drivers and no rank to show — we will not invent them. Everything above is your real garage. When rankings launch, your garage value is what will place you."))
+            Text(tr("Live rankings coming soon — no fake rivals, ever."))
                 .font(Theme.font(13))
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
+        .padding(12)
         .cardSurface()
     }
 
     private var shareCard: some View {
         HStack(alignment: .center, spacing: 14) {
-            Text(tr("Share Grand Vault with a friend and compare garages."))
+            Text(tr("Compare garages with a friend"))
                 .font(Theme.font(14))
                 .foregroundStyle(Theme.textSecondary)
             Spacer(minLength: 8)

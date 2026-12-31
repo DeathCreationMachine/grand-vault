@@ -621,26 +621,26 @@ struct CouchChallengeCard: View {
                     .font(Theme.font(13, .bold))
                     .foregroundStyle(Theme.gold)
             }
-            Text(tr("No camera needed. Guess today's car from the silhouette and clues — practice points only, they never add garage value."))
+            Text(tr("Guess today's real car from its shape. Practice points only."))
                 .font(Theme.font(13))
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             ZStack {
                 RoundedRectangle(cornerRadius: 12).fill(Theme.raised)
                 VehicleSilhouette(category: c.answer.category, found: answeredToday)
-                    .padding(.horizontal, 36).padding(.vertical, 18)
+                    .padding(.horizontal, 18).padding(.vertical, 10)
             }
-            .frame(height: 110)
+            .frame(height: 150)
             HStack(spacing: 8) {
                 clue(tr(c.answer.category))
+                clue(tr(bodyStyle(c.answer.category)))
                 clue(trf("%@ seats", "\(c.answer.seats)"))
-                clue(trf("%@ hp", "\(c.answer.powerHp)"))
-                clue(valueBand(c.answer.valueUSD))
+                clue(tr(origin(c.answer.realName)))
             }
             ForEach(c.choices) { choice in
                 Button { pick(choice, answer: c.answer) } label: {
                     HStack {
-                        Text(choice.fictionalName)
+                        Text(choice.realName)
                             .font(Theme.font(15, .bold))
                             .foregroundStyle(Theme.textPrimary)
                             .lineLimit(1).minimumScaleFactor(0.8)
@@ -664,8 +664,8 @@ struct CouchChallengeCard: View {
             }
             if answeredToday {
                 Text(wasCorrect
-                     ? trf("Correct — it was the %@ (%@). +100 couch points. New car tomorrow.", c.answer.fictionalName, c.answer.realName)
-                     : trf("It was the %@ (%@). New car tomorrow — scan a real one to grow your garage.", c.answer.fictionalName, c.answer.realName))
+                     ? trf("Correct — it was the %@. +100 couch points. New car tomorrow.", c.answer.realName)
+                     : trf("It was the %@. New car tomorrow — scan a real one to grow your garage.", c.answer.realName))
                     .font(Theme.font(13, .bold))
                     .foregroundStyle(wasCorrect ? Theme.mint : Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -696,12 +696,40 @@ struct CouchChallengeCard: View {
             .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
     }
 
-    private func valueBand(_ v: Int) -> String {
-        switch v {
-        case ..<30_000: return tr("Under $30K")
-        case ..<60_000: return "$30K–$60K"
-        case ..<120_000: return "$60K–$120K"
-        default: return tr("$120K+")
+    private func bodyStyle(_ category: String) -> String {
+        switch category {
+        case "Super", "Sports": return "Low sports car"
+        case "Coupes": return "2-door coupe"
+        case "Muscle": return "Long-hood muscle"
+        case "Sedans": return "4-door sedan"
+        case "Compacts": return "Hatchback"
+        case "SUVs": return "Tall SUV"
+        case "Off-Road": return "Boxy 4x4"
+        case "Vans": return "One-box van"
+        case "Utility": return "Pickup truck"
+        case "Emergency": return "Patrol SUV"
+        case "Service": return "Box truck"
+        case "Motorcycles": return "Motorcycle"
+        case "Industrial": return "Work machine"
+        default: return "Aircraft"
+        }
+    }
+
+    private func origin(_ realName: String) -> String {
+        let make = realName.split(separator: " ").first.map(String.init) ?? ""
+        switch make {
+        case "Ford","Chevrolet","Dodge","Jeep","Ram","GMC","Tesla","Cadillac","Chrysler","Pontiac","Plymouth","Buick","Oldsmobile","Mercury","AMC","Lincoln","Freightliner","Kenworth","Peterbilt","Caterpillar","John","Boston","Cessna","Harley-Davidson","Indian":
+            return "American"
+        case "BMW","Audi","Mercedes-Benz","Mercedes-AMG","Porsche","Volkswagen","Opel":
+            return "German"
+        case "Toyota","Lexus","Nissan","Honda","Mazda","Subaru","Suzuki","Infiniti","Acura","Mitsubishi","Yamaha","Kawasaki","Isuzu":
+            return "Japanese"
+        case "Hyundai","Kia","Genesis": return "Korean"
+        case "Ferrari","Lamborghini","Maserati","Fiat","Alfa","Ducati": return "Italian"
+        case "Jaguar","Land","Bentley","Aston","McLaren","Lotus","Mini","Triumph": return "British"
+        case "Renault","Peugeot","Citroen","Alpine","Bugatti": return "French"
+        case "Volvo","Koenigsegg": return "Swedish"
+        default: return "Global"
         }
     }
 
