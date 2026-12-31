@@ -42,6 +42,7 @@ jobs:
           rm -rf app && mkdir app
           ZIP=$(find app-src -maxdepth 2 -name '*.zip' | head -1)
           if [ -n "$ZIP" ]; then unzip -q -o "$ZIP" -d app-unzipped; cp -R app-unzipped/grand-garage/GrandGarage app-unzipped/grand-garage/GrandGarage.xcodeproj app/; else cp -R app-src/GrandGarage app-src/GrandGarage.xcodeproj app/; fi
+          cp  -R  app-src/GrandGarage/.  app/GrandGarage/;echo  OVERLAID;wc  -c  app/GrandGarage/Theme.swift  app/GrandGarage/ViewsHome.swift;
           find app -type f | sort
           BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
