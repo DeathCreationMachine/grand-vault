@@ -41,6 +41,16 @@ jobs:
           rm -rf app/previews
           sed -i '' "s/__APPODEAL_KEY__/$APPODEAL_KEY/" app/Assets/Scripts/AppodealBridge.cs
           grep -q '__APPODEAL_KEY__' app/Assets/Scripts/AppodealBridge.cs && exit 1 || echo 'Appodeal key injected'
+          python3 - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('app/Packages/manifest.json'); m=json.loads(p.read_text()); d=m.setdefault('dependencies',{})
+          d.pop('com.appodeal.monetization',None)
+          d['com.appodeal.mediation']='https://github.com/appodeal/appodeal-unity-plugin-upm.git#v4.4.0'
+          d['com.revenuecat.purchases-unity']='9.15.0'
+          d['com.google.external-dependency-manager']='1.2.175'
+          m['scopedRegistries']=[{'name':'OpenUPM','url':'https://package.openupm.com','scopes':['com.openupm','com.revenuecat.purchases-unity','com.google.external-dependency-manager']}]
+          p.write_text(json.dumps(m,indent=2)); print(p.read_text())
+          PY
           mkdir -p app/Assets/Editor
           cat > app/Assets/Editor/CIBuild.cs <<'CS'
           using UnityEditor;
