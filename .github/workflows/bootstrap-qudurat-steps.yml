@@ -6,7 +6,7 @@ on:
         description: "compile or upload"
         type: choice
         options: [compile, upload]
-        default: compile
+        default: upload
       runner:
         description: "Mac runner label (switch if one is full)"
         type: choice
@@ -37,7 +37,7 @@ jobs:
       - name: Assemble project
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/DeathCreationMachine/qudurat-steps.git app-src
+          git clone --depth 1 https://github.com/DeathCreationMachine/qudurat-steps.git app-src&&bashapp-src/apply-packages.sh
           rm -rf app && mkdir app
           cp -R app-src/QuduratSteps app-src/QuduratSteps.xcodeproj app/
           base64 --decode -i app-src/icon-1024.png.b64 -o app/QuduratSteps/Assets.xcassets/AppIcon.appiconset/icon-1024.png
