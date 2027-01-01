@@ -1,0 +1,259 @@
+name: Bootstrap Mug Catch Unity TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: compile or upload
+        type: choice
+        options: [compile, upload]
+        default: compile
+permissions: { contents: read }
+env:
+  BUNDLE_ID: com.abdulrahman.mugcatch
+  TEAM_ID: 3Q2CW6XXSL
+  PROFILE_NAME: Mug Catch App Store
+  APP_ID: '6850291809'
+  APPODEAL_KEY: '3314a51d75e9a0a3850a383b4d4bf8726fd44d8e60f42404'
+  UNITY_VERSION: 6000.0.23f1
+  MODE: ${{ inputs.mode }}
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Unity secrets
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -z "$UNITY_EMAIL" ]; then echo 'Missing UNITY_EMAIL secret'; exit 1; fi
+          if [ -z "$UNITY_PASSWORD" ] && [ -z "$UNITY_LICENSE" ]; then echo 'Missing UNITY_PASSWORD (and UNITY_LICENSE) secret in grand-vault'; exit 1; fi
+          echo "Unity secrets present (email set, password/license set)"
+          echo "BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))" >> $GITHUB_ENV
+      - name: Assemble Unity project
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/DeathCreationMachine/mug-catch.git app-src
+          unzip -q -o app-src/mug-catch-unity.zip -d unzipped
+          rm -rf app && mv unzipped/mug-catch-unity app
+          rm -rf app/previews
+          sed -i '' "s/__APPODEAL_KEY__/$APPODEAL_KEY/" app/Assets/Scripts/AppodealBridge.cs
+          grep -q '__APPODEAL_KEY__' app/Assets/Scripts/AppodealBridge.cs && exit 1 || echo 'Appodeal key injected'
+          mkdir -p app/Assets/Editor
+          cat > app/Assets/Editor/CIBuild.cs <<'CS'
+          using UnityEditor;
+          using UnityEditor.Build.Reporting;
+          using UnityEngine;
+          using System;
+          public static class CIBuild {
+            public static void Build() {
+              PlayerSettings.productName = "Mug Catch";
+              PlayerSettings.companyName = "Abdulrahman";
+              PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.abdulrahman.mugcatch");
+              PlayerSettings.bundleVersion = "1.0";
+              PlayerSettings.iOS.buildNumber = Environment.GetEnvironmentVariable("BUILD_NUMBER") ?? "1000";
+              PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+              PlayerSettings.allowedAutorotateToPortrait = true;
+              PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+              PlayerSettings.allowedAutorotateToLandscapeLeft = false;
+              PlayerSettings.allowedAutorotateToLandscapeRight = false;
+              PlayerSettings.iOS.targetOSVersionString = "15.0";
+              var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Sprites/icon.png");
+              if (icon != null) PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.iOS, new[]{icon});
+              var opts = new BuildPlayerOptions {
+                scenes = new[]{"Assets/Scenes/Main.unity"},
+                locationPathName = "build/ios",
+                target = BuildTarget.iOS,
+                options = BuildOptions.None
+              };
+              var report = BuildPipeline.BuildPlayer(opts);
+              Debug.Log("CIBuild result: " + report.summary.result + " errors: " + report.summary.totalErrors);
+              EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
+            }
+          }
+          CS
+          ls app; cat app/Packages/manifest.json
+      - name: Install Unity CLI + Editor iOS
+        run: |
+          set -x
+          npm install -g @rage-against-the-pixel/unity-cli || true
+          curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | bash || true
+          export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
+          which unity unity-cli || true
+          unity --help || true
+          unity install $UNITY_VERSION -m ios --yes --accept-eula --headless || unity install $UNITY_VERSION -m ios --yes || unity install $UNITY_VERSION -m ios
+          unity editors --installed || unity editors list || true
+          find /Applications "$HOME" -maxdepth 6 -path "*$UNITY_VERSION*Unity.app/Contents/MacOS/Unity" 2>/dev/null | head
+      - name: Activate Unity Personal license
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_USERNAME: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          set -x
+          export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
+          unity-cli activate-license --license personal || unity-cli activate-license -l personal
+          BIN=$(find /Applications "$HOME" -path "*$UNITY_VERSION*Unity.app/Contents/MacOS/Unity" 2>/dev/null | head -1)
+          if [ -z "$BIN" ]; then BIN=$(find /Applications "$HOME" -name Unity -path '*Unity.app/Contents/MacOS/Unity' 2>/dev/null | head -1); fi
+          echo "UNITY_BIN=$BIN" >> $GITHUB_ENV; echo "Unity bin: $BIN"; test -n "$BIN"
+      - name: Select Xcode
+        run: |
+          LATEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1); echo $LATEST
+          sudo xcode-select -s "$LATEST/Contents/Developer"; xcodebuild -version
+      - name: Unity build iOS Xcode project
+        run: |
+          set -o pipefail
+          "$UNITY_BIN" -batchmode -nographics -quit -projectPath "$PWD/app" -buildTarget iOS -executeMethod CIBuild.Build -logFile "$PWD/unity.log"; RC=$?
+          grep -E 'error CS|CIBuild result|Build completed|Exception|Licensing|No valid Unity Editor license' unity.log | tail -80 || true
+          tail -60 unity.log; exit $RC
+      - name: CocoaPods if needed
+        run: |
+          ls app/build/ios | head -40
+          if [ -f app/build/ios/Podfile ]; then cd app/build/ios && pod install --repo-update; fi
+          ls app/build/ios | head -40
+      - name: Compile check unsigned
+        if: env.MODE == 'compile'
+        run: |
+          set -o pipefail; cd app/build/ios
+          if [ -d Unity-iPhone.xcworkspace ]; then X="-workspace Unity-iPhone.xcworkspace"; else X="-project Unity-iPhone.xcodeproj"; fi
+          xcodebuild build $X -scheme Unity-iPhone -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO > /tmp/compile.log 2>&1; RC=$?
+          grep -E 'error:|BUILD|Undefined|ld:' /tmp/compile.log | head -80 || true; tail -40 /tmp/compile.log; exit $RC
+      - name: Install signing assets
+        if: env.MODE == 'upload'
+        env:
+          DIST_P12_B64: ${{ secrets.DIST_P12_B64 }}
+          DIST_P12_PASSWORD: ${{ secrets.DIST_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "$DIST_P12_B64" | base64 -d > /tmp/dist.p12
+          security create-keychain -p ci build.keychain; security default-keychain -s build.keychain
+          security unlock-keychain -p ci build.keychain; security set-keychain-settings -t 3600 -l build.keychain
+          security import /tmp/dist.p12 -k build.keychain -P "$DIST_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/xcodebuild
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci build.keychain
+          security find-identity -v -p codesigning build.keychain
+      - name: Fetch provisioning profile via ASC API
+        if: env.MODE == 'upload'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography requests
+          python3 - <<'PY'
+          import os,time,jwt,requests,base64,pathlib,sys
+          key=os.environ['ASC_KEY_P8']
+          if 'BEGIN' not in key:
+              try: key=base64.b64decode(key).decode()
+              except Exception: pass
+          def H():
+              t=jwt.encode({'iss':os.environ['ASC_ISSUER_ID'],'iat':int(time.time()),'exp':int(time.time())+1200,'aud':'appstoreconnect-v1'},key,algorithm='ES256',headers={'kid':os.environ['ASC_KEY_ID'],'typ':'JWT'})
+              return {'Authorization':f'Bearer {t}','Content-Type':'application/json'}
+          B='https://api.appstoreconnect.apple.com/v1'; name=os.environ['PROFILE_NAME']
+          r=requests.get(f'{B}/profiles',params={'filter[name]':name,'limit':200},headers=H()); print('profiles',r.status_code)
+          active=[i for i in r.json().get('data',[]) if i['attributes'].get('profileState')=='ACTIVE']
+          if not active: sys.exit('No active Mug Catch profile')
+          uuid=active[0]['attributes']['uuid']
+          dest=pathlib.Path.home()/"Library/MobileDevice/Provisioning Profiles"; dest.mkdir(parents=True,exist_ok=True)
+          (dest/f'{uuid}.mobileprovision').write_bytes(base64.b64decode(active[0]['attributes']['profileContent']))
+          print('Installed profile',name,uuid)
+          PY
+      - name: Archive
+        if: env.MODE == 'upload'
+        run: |
+          set -euo pipefail
+          PLIST=app/build/ios/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" $PLIST || true
+          /usr/libexec/PlistBuddy -c 'Add :ITSAppUsesNonExemptEncryption bool false' $PLIST || /usr/libexec/PlistBuddy -c 'Set :ITSAppUsesNonExemptEncryption false' $PLIST
+          /usr/libexec/PlistBuddy -c "Add :NSUserTrackingUsageDescription string 'Your advertising identifier is used to show more relevant ads and measure ad performance. You can decline and still play.'" $PLIST || true
+          python3 - <<'PY'
+          import pathlib,re,os
+          p=pathlib.Path('app/build/ios/Unity-iPhone.xcodeproj/project.pbxproj'); t=p.read_text()
+          team=os.environ['TEAM_ID']; profile=os.environ['PROFILE_NAME']
+          t=re.sub(r'DEVELOPMENT_TEAM = [^;]*;',f'DEVELOPMENT_TEAM = {team};',t)
+          def patch(m):
+              b=m.group(0)
+              if 'com.abdulrahman.mugcatch' in b and 'UnityFramework' not in b:
+                  b=re.sub(r'CODE_SIGN_STYLE = [^;]*;','CODE_SIGN_STYLE = Manual;',b)
+                  b=re.sub(r'CODE_SIGN_IDENTITY(\[[^\]]*\])? = [^;]*;',r'CODE_SIGN_IDENTITY\1 = "Apple Distribution";',b)
+                  if 'PROVISIONING_PROFILE_SPECIFIER' in b:
+                      b=re.sub(r'PROVISIONING_PROFILE_SPECIFIER = [^;]*;',f'PROVISIONING_PROFILE_SPECIFIER = "{profile}";',b)
+                  else:
+                      b=b.replace('CODE_SIGN_STYLE = Manual;',f'CODE_SIGN_STYLE = Manual; PROVISIONING_PROFILE_SPECIFIER = "{profile}";')
+              return b
+          t=re.sub(r'buildSettings = \{.*?\};',patch,t,flags=re.S)
+          p.write_text(t); print('signing patched')
+          PY
+          grep -E 'DEVELOPMENT_TEAM|PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_STYLE|PROVISIONING' app/build/ios/Unity-iPhone.xcodeproj/project.pbxproj | sort -u | head -20
+          cd app/build/ios
+          if [ -d Unity-iPhone.xcworkspace ]; then X="-workspace Unity-iPhone.xcworkspace"; else X="-project Unity-iPhone.xcodeproj"; fi
+          set -o pipefail
+          xcodebuild archive $X -scheme Unity-iPhone -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/MugCatch.xcarchive" 2>&1 | tee /tmp/archive.log | grep -E 'error:|ARCHIVE' | head -60
+      - name: Export IPA
+        if: env.MODE == 'upload'
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>teamID</key><string>$TEAM_ID</string>
+          <key>signingStyle</key><string>manual</string>
+          <key>provisioningProfiles</key><dict><key>$BUNDLE_ID</key><string>$PROFILE_NAME</string></dict>
+          <key>uploadSymbols</key><true/><key>stripSwiftSymbols</key><true/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/MugCatch.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export"
+          ls -lh "$RUNNER_TEMP/export"
+      - name: Upload to TestFlight
+        if: env.MODE == 'upload'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.appstoreconnect/private_keys
+          if echo "$ASC_KEY_P8" | grep -q BEGIN; then printf '%s' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8; else echo "$ASC_KEY_P8" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8; fi
+          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa | head -1); echo "Uploading $IPA build $BUILD_NUMBER"
+          set +e; xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/altool.log"; set -e
+          grep -q 'UPLOAD SUCCEEDED' "$RUNNER_TEMP/altool.log" || { echo 'UPLOAD FAILED'; exit 1; }
+          echo "UPLOAD SUCCEEDED build $BUILD_NUMBER"
+      - name: Verify build in ASC + Internal Auto
+        if: env.MODE == 'upload'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          python3 - <<'PY'
+          import os,time,jwt,requests,base64,sys,json
+          key=os.environ['ASC_KEY_P8']
+          if 'BEGIN' not in key:
+              try: key=base64.b64decode(key).decode()
+              except Exception: pass
+          def H():
+              t=jwt.encode({'iss':os.environ['ASC_ISSUER_ID'],'iat':int(time.time()),'exp':int(time.time())+1200,'aud':'appstoreconnect-v1'},key,algorithm='ES256',headers={'kid':os.environ['ASC_KEY_ID'],'typ':'JWT'})
+              return {'Authorization':f'Bearer {t}','Content-Type':'application/json'}
+          B='https://api.appstoreconnect.apple.com/v1'; app=os.environ['APP_ID']; ver=os.environ['BUILD_NUMBER']; build=None
+          for i in range(40):
+              r=requests.get(f'{B}/builds',params={'filter[app]':app,'filter[version]':ver,'limit':5},headers=H())
+              data=r.json().get('data',[]); print(i,r.status_code,[(d['attributes'].get('version'),d['attributes'].get('processingState')) for d in data])
+              if data:
+                  build=data[0]
+                  if build['attributes'].get('processingState') in ('VALID','FAILED','INVALID'): break
+              time.sleep(30)
+          if not build: sys.exit(f'Build {ver} never appeared in ASC')
+          print('ASC BUILD',build['id'],build['attributes'])
+          r=requests.get(f'{B}/apps/{app}/betaGroups',params={'limit':50},headers=H())
+          groups=r.json().get('data',[]); internal=[g for g in groups if g['attributes'].get('name')=='Internal Auto']
+          if internal:
+              gid=internal[0]['id']; body={'data':[{'type':'builds','id':build['id']}]}
+              r=requests.post(f'{B}/betaGroups/{gid}/relationships/builds',headers=H(),data=json.dumps(body))
+              print('add build to Internal Auto',r.status_code,r.text[:300])
+          print('VERIFIED build',ver)
+          PY
