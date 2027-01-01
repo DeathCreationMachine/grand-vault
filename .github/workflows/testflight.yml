@@ -20,7 +20,7 @@ jobs:
         run: |
           XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$XCODE/Contents/Developer"
-          xcodebuild -version
+          xcodebuild -version; for z in $(ls *-changed.zip 2>/dev/null | grep -v revenuecat || true; ls *revenuecat*-changed.zip 2>/dev/null || true); do [ -f "$z" ] || continue; echo "== $z"; unzip -l "$z"; rm -rf /tmp/pkg; mkdir -p /tmp/pkg; unzip -o -q "$z" -d /tmp/pkg; rm -rf /tmp/pkg/__MACOSX; if [ -d /tmp/pkg/grand-vault ]; then cp -R /tmp/pkg/grand-vault/. .; else cp -R /tmp/pkg/. .; fi; echo "APPLIED $z"; done; git status --porcelain | head -100
       - name: Install certificate and provisioning profile
         env:
           DIST_P12_B64: ${{ secrets.DIST_P12_B64 }}
