@@ -40,12 +40,12 @@ jobs:
           set -euo pipefail
           git clone --depth 1 https://github.com/DeathCreationMachine/gift-for-stranger.git app-src
           rm -rf app && mkdir app
-          ZIP=$(find app-src -maxdepth 2 -name '*.zip' | head -1)
+          ZIP=app-src/gift-for-stranger-upload.zip
           if [ -n "$ZIP" ]; then unzip -q -o "$ZIP" -d app-unzipped; SRC=app-unzipped/gift-for-stranger; else SRC=app-src; fi
           cp -R "$SRC/GiftForStranger" "$SRC/GiftForStranger.xcodeproj" app/
           if [ -f "$SRC/icon-1024.png.b64" ]; then base64 --decode -i "$SRC/icon-1024.png.b64" -o app/GiftForStranger/Assets.xcassets/AppIcon.appiconset/icon-1024.png; echo "Icon restored from icon-1024.png.b64"; fi
           ls -l app/GiftForStranger/Assets.xcassets/AppIcon.appiconset/
-          if [ -d app-src/GiftForStranger ]; then cp -v app-src/GiftForStranger/*.swift app/GiftForStranger/; echo LOOSE_SWIFT_OVERLAY_APPLIED; fi;           find app -type f | sort
+          bash app-src/apply-packages.sh; rm -rf app; mkdir app; cp -R app-src/assembled/GiftForStranger* app/;           find app -type f | sort
           BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
           echo "Build number: $BUILD_NUMBER"
