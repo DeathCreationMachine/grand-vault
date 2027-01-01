@@ -16,7 +16,9 @@ permissions: { contents: read }
 env:
   BUNDLE_ID: com.abdulrahman.giftforstranger
   TEAM_ID: 3Q2CW6XXSL
-  PROFILE_NAME: Gift for a Stranger App Store
+  PROFILE_NAME: Gift for a Stranger App Store  
+  WIDGET_BUNDLE_ID: com.abdulrahman.giftforstranger.widget  
+  WIDGET_PROFILE_NAME: Gift for a Stranger Widget App Store
   APP_ID: "6850985263"
 jobs:
   build:
@@ -91,7 +93,7 @@ jobs:
           name=os.environ['PROFILE_NAME']
           r=requests.get(f"{B}/profiles",params={'filter[name]':name,'limit':200},headers=H()); print('profiles',r.status_code)
           items=r.json().get('data',[])
-          active=[i for i in items if i['attributes'].get('profileState')=='ACTIVE']
+          active=[i for i in items if i['attributes'].get('profileState')=='ACTIVE']; [requests.delete(f"{B}/profiles/{i['id']}",headers=H()) for i in items if i not in active]
           if not active:
               r=requests.get(f"{B}/bundleIds",params={'filter[identifier]':os.environ['BUNDLE_ID'],'limit':10},headers=H()); print('bundleIds',r.status_code)
               bids=r.json().get('data',[])
@@ -114,12 +116,99 @@ jobs:
           (dest/f"{uuid}.mobileprovision").write_bytes(base64.b64decode(active[0]['attributes']['profileContent']))
           print('Installed profile',name,uuid)
           PY
+      - name: Fetch or create widget provisioning profile via ASC API
+        if: env.MODE == 'upload'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUNDLE_ID: com.abdulrahman.giftforstranger.widget
+          PROFILE_NAME: Gift for a Stranger Widget App Store
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, time, jwt, requests, base64, pathlib, sys, json
+          key=os.environ['ASC_KEY_P8']
+          if 'BEGIN' not in key:
+            try: key=base64.b64decode(key).decode()
+            except Exception: pass
+          def tok():
+            return jwt.encode({'iss':os.environ['ASC_ISSUER_ID'],'iat':int(time.time()),'exp':int(time.time())+1200,'aud':'appstoreconnect-v1'},key,algorithm='ES256',headers={'kid':os.environ['ASC_KEY_ID'],'typ':'JWT'})
+          H=lambda: {'Authorization':f"Bearer {tok()}",'Content-Type':'application/json'}
+          B='https://api.appstoreconnect.apple.com/v1'
+          name=os.environ['PROFILE_NAME']
+          r=requests.get(f"{B}/profiles",params={'filter[name]':name,'limit':200},headers=H()); print('profiles',r.status_code)
+          items=r.json().get('data',[])
+          active=[i for i in items if i['attributes'].get('profileState')=='ACTIVE']; [requests.delete(f"{B}/profiles/{i['id']}",headers=H()) for i in items if i not in active]
+          if not active:
+            r=requests.get(f"{B}/bundleIds",params={'filter[identifier]':os.environ['BUNDLE_ID'],'limit':10},headers=H()); print('bundleIds',r.status_code)
+            bids=r.json().get('data',[])
+            if not bids: sys.exit('Bundle ID not found in ASC API')
+            bid=bids[0]['id']
+            r=requests.get(f"{B}/certificates",params={'filter[certificateType]':'DISTRIBUTION','limit':200},headers=H()); print('certificates',r.status_code)
+            certs=r.json().get('data',[])
+            chosen=[c for c in certs if c['attributes'].get('serialNumber')=='GSYYA2WKGW'] or certs
+            if not chosen: sys.exit('No distribution certificate')
+            body={'data':{'type':'profiles','attributes':{'name':name,'profileType':'IOS_APP_STORE'},'relationships':{'bundleId':{'data':{'type':'bundleIds','id':bid}},'certificates':{'data':[{'type':'certificates','id':chosen[0]['id']}]}}}}
+            r=requests.post(f"{B}/profiles",headers=H(),data=json.dumps(body)); print('create profile',r.status_code, r.text[:500])
+            if r.status_code>=300: sys.exit('Profile creation failed')
+            active=[r.json()['data']]
+          uuid=active[0]['attributes']['uuid']
+          dest=pathlib.Path.home()/"Library/MobileDevice/Provisioning Profiles"
+          dest.mkdir(parents=True,exist_ok=True)
+          (dest/f"{uuid}.mobileprovision").write_bytes(base64.b64decode(active[0]['attributes']['profileContent']))
+          print('Installed profile',name,uuid)
+          PY
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
       - name: Archive
         if: env.MODE == 'upload'
         run: |
           set -euo pipefail
           PBX=app/GiftForStranger.xcodeproj/project.pbxproj
           sed -i '' "s/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual; DEVELOPMENT_TEAM = $TEAM_ID; CODE_SIGN_IDENTITY = \"Apple Distribution\"; PROVISIONING_PROFILE_SPECIFIER = \"$PROFILE_NAME\";/g" "$PBX"
+          python3 -c "import re; p='app/GiftForStranger.xcodeproj/project.pbxproj'; s=open(p).read(); s=re.sub(r'(PRODUCT_BUNDLE_IDENTIFIER = com\.abdulrahman\.giftforstranger\.widget;[^}]*?PROVISIONING_PROFILE_SPECIFIER = \")[^\"]+(\")',r'\1Gift for a Stranger Widget App Store\2',s); s=re.sub(r'(PROVISIONING_PROFILE_SPECIFIER = \")[^\"]+(\";[^}]*?PRODUCT_BUNDLE_IDENTIFIER = com\.abdulrahman\.giftforstranger\.widget;)',r'\1Gift for a Stranger Widget App Store\2',s); open(p,'w').write(s)"
           grep -E 'CURRENT_PROJECT_VERSION|DEVELOPMENT_TEAM|PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_STYLE|PROVISIONING' "$PBX" | sort -u
           set -o pipefail
           xcodebuild archive -project app/GiftForStranger.xcodeproj -scheme GiftForStranger -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/GiftForStranger.xcarchive" 2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning:|BUILD|ARCHIVE" | head -100
@@ -134,7 +223,7 @@ jobs:
           <key>method</key><string>app-store-connect</string>
           <key>teamID</key><string>$TEAM_ID</string>
           <key>signingStyle</key><string>manual</string>
-          <key>provisioningProfiles</key><dict><key>$BUNDLE_ID</key><string>$PROFILE_NAME</string></dict>
+          <key>provisioningProfiles</key><dict><key>$BUNDLE_ID</key><string>$PROFILE_NAME</string><key>$WIDGET_BUNDLE_ID</key><string>$WIDGET_PROFILE_NAME</string></dict>
           <key>uploadSymbols</key><true/><key>stripSwiftSymbols</key><true/>
           </dict></plist>
           EOF
