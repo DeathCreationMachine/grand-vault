@@ -1,0 +1,23 @@
+name: Inspect Mug Unity Fixed
+on:
+  push:
+    paths: ['.github/workflows/inspect-mug-unity3.yml']
+permissions: { contents: read }
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          git clone --depth 1 https://github.com/DeathCreationMachine/mug-catch.git src
+          unzip -q -o src/mug-catch-unity.zip -d x
+          echo '== files (no sprites/fonts/previews) =='
+          find x -type f | grep -vE 'Sprites|Fonts|previews' | sort
+          echo '== counts =='; find x -type f | wc -l; find x -name '*.meta' | wc -l; find x -name '*.unity' | wc -l
+          P=$(dirname $(find x -name ProjectVersion.txt | head -1))/..
+          echo "PROJECT=$P"; cat $P/ProjectSettings/ProjectVersion.txt
+          echo '== README =='; cat $P/README.md 2>/dev/null || true
+          echo '== manifest =='; cat $P/Packages/manifest.json; echo
+          echo '== ProjectSettings =='; ls $P/ProjectSettings
+          grep -E 'productName|companyName|bundleVersion|applicationIdentifier|scriptingDefineSymbols|iOS' $P/ProjectSettings/ProjectSettings.asset 2>/dev/null | head -40 || true
+          echo '== monetization grep =='
+          grep -rniE 'appodeal|revenuecat|purchases|REVENUECAT_INSTALLED|APPODEAL' $P/Assets $P/Packages --include='*.cs' --include='*.json' 2>/dev/null | sed -E 's/appl_[A-Za-z0-9]+/appl_REDACTED/g; s/[0-9a-f]{40,}/REDACTED/g' | head -120 || true
