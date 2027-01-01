@@ -28,7 +28,7 @@ jobs:
         run: |
           echo "MODE=${{ inputs.mode }}" >> "$GITHUB_ENV"
           echo "Mode: ${{ inputs.mode }}"
-      - ${IFS}name: Select latest Xcode
+      - name: Select latest Xcode
         run: |
           LATEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           echo "Using $LATEST"
@@ -37,7 +37,7 @@ jobs:
       - name: Assemble project
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/DeathCreationMachine/qudurat-steps.git app-src&&bashapp-src/apply-packages.sh
+          git clone --depth 1 https://github.com/DeathCreationMachine/qudurat-steps.git app-src&&bash<app-src/apply-packages.sh
           rm -rf app && mkdir app
           cp -R app-src/QuduratSteps app-src/QuduratSteps.xcodeproj app/
           base64 --decode -i app-src/icon-1024.png.b64 -o app/QuduratSteps/Assets.xcassets/AppIcon.appiconset/icon-1024.png
