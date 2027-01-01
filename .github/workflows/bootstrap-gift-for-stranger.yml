@@ -6,7 +6,7 @@ on:
         description: "compile or upload"
         type: choice
         options: [compile, upload]
-        default: compile
+        default: upload
       runner:
         description: "Mac runner label (switch if one is full)"
         type: choice
