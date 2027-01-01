@@ -47,7 +47,7 @@ jobs:
           d.pop('com.appodeal.monetization',None)
           d['com.appodeal.mediation']='https://github.com/appodeal/appodeal-unity-plugin-upm.git#v4.4.0'
           d['com.revenuecat.purchases-unity']='9.15.0'
-          d['com.google.external-dependency-manager']='1.2.183'
+          d['com.google.external-dependency-manager']='1.2.183'; [d.setdefault('com.unity.modules.'+mod,'1.0.0') for mod in ['ai','androidjni','animation','assetbundle','audio','cloth','director','imageconversion','imgui','jsonserialize','particlesystem','physics','physics2d','screencapture','terrain','terrainphysics','tilemap','ui','uielements','umbra','unityanalytics','unitywebrequest','unitywebrequestassetbundle','unitywebrequestaudio','unitywebrequesttexture','unitywebrequestwww','vehicles','video','vr','wind','xr']]
           m['scopedRegistries']=[{'name':'OpenUPM','url':'https://package.openupm.com','scopes':['com.openupm','com.revenuecat.purchases-unity','com.google.external-dependency-manager']}]
           p.write_text(json.dumps(m,indent=2)); print(p.read_text())
           PY
