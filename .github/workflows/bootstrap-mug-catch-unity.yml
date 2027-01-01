@@ -38,7 +38,7 @@ jobs:
           git clone --depth 1 https://github.com/DeathCreationMachine/mug-catch.git app-src
           unzip -q -o app-src/mug-catch-unity.zip -d unzipped
           rm -rf app && mv unzipped/mug-catch-unity app
-          rm -rf app/previews; perl -i -pe 's/(?<!UnityEngine\.)(?<!\w)Screen\./UnityEngine.Screen./g' app/Assets/Scripts/*.cs; grep -n 'UnityEngine.Screen' app/Assets/Scripts/MugCatchGame.cs || true
+          rm -rf app/previews; perl -i -pe 's/(?<!UnityEngine\.)(?<!\w)Screen\./UnityEngine.Screen./g' app/Assets/Scripts/*.cs; grep -n 'UnityEngine.Screen' app/Assets/Scripts/MugCatchGame.cs || true; rm -f app/Assets/Editor/BuildSetup.cs; ls app/Assets/Editor
           sed -i '' "s/__APPODEAL_KEY__/$APPODEAL_KEY/" app/Assets/Scripts/AppodealBridge.cs
           grep -q '__APPODEAL_KEY__' app/Assets/Scripts/AppodealBridge.cs && exit 1 || echo 'Appodeal key injected'
           python3 - <<'PY'
