@@ -28,7 +28,7 @@ jobs:
         run: |
           echo "MODE=${{ inputs.mode }}" >> "$GITHUB_ENV"
           echo "Mode: ${{ inputs.mode }}"
-      - name: Select latest Xcode
+      - ${IFS}name: Select latest Xcode
         run: |
           LATEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           echo "Using $LATEST"
