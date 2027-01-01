@@ -1,0 +1,17 @@
+name: Inspect Mug Unity Scripts
+on:
+  push:
+    paths: ['.github/workflows/inspect-mug-unity2.yml']
+permissions: { contents: read }
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          git clone --depth 1 https://github.com/DeathCreationMachine/mug-catch.git src
+          unzip -q -o src/mug-catch-unity-preview.zip -d x
+          cd x/mug-catch-unity
+          echo '== README =='; cat README.md
+          echo '== manifest =='; cat Packages/manifest.json; echo
+          echo '== RevenueCatBridge =='; sed -E 's/appl_[A-Za-z0-9]+/appl_REDACTED/g; s/[0-9a-f]{40,}/REDACTED/g' Assets/Scripts/RevenueCatBridge.cs
+          echo '== Game declarations =='; grep -nE 'class |void |IEnumerator|RuntimeInitialize|Resources.Load|PlayerPrefs|RevenueCat|Appodeal|appl_|remove|Remove|ads|Ads|purchase|Purchase|product|Product|entitle|Entitle' Assets/Scripts/MugCatchGame.cs | sed -E 's/appl_[A-Za-z0-9]+/appl_REDACTED/g' | head -160
