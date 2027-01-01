@@ -20,7 +20,7 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/DeathCreationMachine/ai-room-makeover.git app-src
           cp -R app-src/. .
-          for z in ai-room-haptics-changed.zip; do echo "== $z"; unzip -l "$z" | head -60; rm -rf /tmp/pkg; mkdir -p /tmp/pkg; unzip -o -q "$z" -d /tmp/pkg; rm -rf /tmp/pkg/__MACOSX; if [ -d /tmp/pkg/ai-room-makeover ]; then cp -R /tmp/pkg/ai-room-makeover/. .; else cp -R /tmp/pkg/. .; fi; echo "APPLIED $z"; done
+          for z in ai-room-haptics-changed.zip decor-ai-revenuecat-changed.zip; do echo "== $z"; unzip -l "$z" | head -60; rm -rf /tmp/pkg; mkdir -p /tmp/pkg; unzip -o -q "$z" -d /tmp/pkg; rm -rf /tmp/pkg/__MACOSX; for d in /tmp/pkg/ai-room-makeover /tmp/pkg/decor-ai; do if [ -d "$d" ]; then cp -R "$d/." .; fi; done; if [ ! -d /tmp/pkg/ai-room-makeover ] && [ ! -d /tmp/pkg/decor-ai ]; then cp -R /tmp/pkg/. .; fi; echo "APPLIED $z"; done
       - name: Select latest Xcode
         run: |
           XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
