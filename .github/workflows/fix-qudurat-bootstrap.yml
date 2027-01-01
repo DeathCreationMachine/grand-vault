@@ -1,0 +1,28 @@
+name: Fix Qudurat Bootstrap
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Repair bootstrap workflow
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p=pathlib.Path('.github/workflows/bootstrap-qudurat-steps.yml')
+          s=p.read_text()
+          s=s.replace('- ${IFS}name:', '- name:')
+          s=s.replace('app-src&&bashapp-src/apply-packages.sh', 'app-src && bash app-src/apply-packages.sh')
+          s=s.replace('bash${IFS}app-src', 'bash app-src')
+          p.write_text(s)
+          print([l for l in s.splitlines() if 'apply-packages' in l or 'Select latest' in l])
+          PY
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add .github/workflows/bootstrap-qudurat-steps.yml
+          git diff --cached
+          git commit -m 'Repair bootstrap workflow spacing' || echo 'nothing to commit'
+          git push
