@@ -75,10 +75,12 @@ jobs:
           }
           CS
           ls app; cat app/Packages/manifest.json
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
       - name: Install Unity CLI + Editor iOS
         run: |
           set -x
-          npm install -g @rage-against-the-pixel/unity-cli || true
+          node -v; npm -v; perl -e 'alarm 240; exec @ARGV' npm install -g --ignore-scripts --loglevel=verbose @rage-against-the-pixel/unity-cli || echo npm-unity-cli-failed
           curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | bash || true
           export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
           which unity unity-cli || true
