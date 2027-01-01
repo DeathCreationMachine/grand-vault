@@ -55,7 +55,7 @@ jobs:
           else
             cp -R app-src/. app/
           fi
-          rm -rf app/previews app/store app/pages app/.github           for z in gyro-vertical-free-changed.zip gyro-premium-design-fix-changed.zip gyro-true-center-changed.zip gyro-haptics-changed.zip; do echo "== $z"; unzip -l "app-src/$z" | head -60; rm -rf /tmp/pkg; mkdir -p /tmp/pkg; unzip -o -q "app-src/$z" -d /tmp/pkg; rm -rf /tmp/pkg/__MACOSX; if [ -d /tmp/pkg/gyro-clash ]; then cp -R /tmp/pkg/gyro-clash/. app/; else SRC=$(find /tmp/pkg -maxdepth 3 -name project.godot | head -1 | xargs dirname); if [ -n "$SRC" ]; then cp -R "$SRC"/. app/; else cp -R /tmp/pkg/. app/; fi; fi; echo "APPLIED $z"; done           grep -i orientation app/project.godot || true
+          rm -rf app/previews app/store app/pages app/.github           ; for z in gyro-vertical-free-changed.zip gyro-premium-design-fix-changed.zip gyro-true-center-changed.zip gyro-haptics-changed.zip; do echo "== $z"; unzip -l "app-src/$z" | head -60; rm -rf /tmp/pkg; mkdir -p /tmp/pkg; unzip -o -q "app-src/$z" -d /tmp/pkg; rm -rf /tmp/pkg/__MACOSX; if [ -d /tmp/pkg/gyro-clash ]; then cp -R /tmp/pkg/gyro-clash/. app/; else SRC=$(find /tmp/pkg -maxdepth 3 -name project.godot | head -1 | xargs dirname); if [ -n "$SRC" ]; then cp -R "$SRC"/. app/; else cp -R /tmp/pkg/. app/; fi; fi; echo "APPLIED $z"; done           ; grep -i orientation app/project.godot || true
           ls app
           BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
