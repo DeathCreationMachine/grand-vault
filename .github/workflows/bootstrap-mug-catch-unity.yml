@@ -18,7 +18,7 @@ env:
   MODE: ${{ inputs.mode }}
 jobs:
   build:
-    runs-on:  macos-15-intel
+    runs-on:  macos-15
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -85,7 +85,7 @@ jobs:
           export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
           which unity unity-cli || true
           unity --help || true
-          unity install $UNITY_VERSION -m ios --yes --accept-eula --headless || unity install $UNITY_VERSION -m ios --yes || unity install $UNITY_VERSION -m ios
+          unity install $UNITY_VERSION -a arm64 -m ios --yes --accept-eula --headless || unity install $UNITY_VERSION -a arm64 -m ios --yes || unity install $UNITY_VERSION -a arm64 -m ios
           unity editors --installed || unity editors list || true
           find /Applications "$HOME" -maxdepth 6 -path "*$UNITY_VERSION*Unity.app/Contents/MacOS/Unity" 2>/dev/null | head
       - name: Activate Unity Personal license
