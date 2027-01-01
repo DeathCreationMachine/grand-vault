@@ -80,7 +80,7 @@ jobs:
       - name: Install Unity CLI + Editor iOS
         run: |
           set -x
-          node -v; npm -v; perl -e 'alarm 240; exec @ARGV' npm install -g --ignore-scripts --loglevel=verbose @rage-against-the-pixel/unity-cli || echo npm-unity-cli-failed
+          node -v; npm -v; perl -e 'alarm 240; exec @ARGV' npm install -g --ignore-scripts @rage-against-the-pixel/unity-cli || echo npm-unity-cli-failed
           curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | bash || true
           export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
           which unity unity-cli || true
@@ -98,7 +98,7 @@ jobs:
           set -x
           export PATH="$HOME/.unity/bin:$HOME/.local/bin:$PATH"
           unity-cli activate-license --license personal || unity-cli activate-license -l personal
-          BIN=$(find /Applications "$HOME" -path "*$UNITY_VERSION*Unity.app/Contents/MacOS/Unity" 2>/dev/null | head -1)
+          BIN=/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity
           if [ -z "$BIN" ]; then BIN=$(find /Applications "$HOME" -name Unity -path '*Unity.app/Contents/MacOS/Unity' 2>/dev/null | head -1); fi
           echo "UNITY_BIN=$BIN" >> $GITHUB_ENV; echo "Unity bin: $BIN"; test -n "$BIN"
       - name: Select Xcode
@@ -107,10 +107,10 @@ jobs:
           sudo xcode-select -s "$LATEST/Contents/Developer"; xcodebuild -version
       - name: Unity build iOS Xcode project
         run: |
-          set -o pipefail
+          set +e
           "$UNITY_BIN" -batchmode -nographics -quit -projectPath "$PWD/app" -buildTarget iOS -executeMethod CIBuild.Build -logFile "$PWD/unity.log"; RC=$?
           grep -E 'error CS|CIBuild result|Build completed|Exception|Licensing|No valid Unity Editor license' unity.log | tail -80 || true
-          tail -60 unity.log; exit $RC
+          grep -iE 'error|exception|failed|abort|license' unity.log | tail -100; tail -80 unity.log; exit $RC
       - name: CocoaPods if needed
         run: |
           ls app/build/ios | head -40
@@ -119,7 +119,7 @@ jobs:
       - name: Compile check unsigned
         if: env.MODE == 'compile'
         run: |
-          set -o pipefail; cd app/build/ios
+          set +e; cd app/build/ios
           if [ -d Unity-iPhone.xcworkspace ]; then X="-workspace Unity-iPhone.xcworkspace"; else X="-project Unity-iPhone.xcodeproj"; fi
           xcodebuild build $X -scheme Unity-iPhone -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO > /tmp/compile.log 2>&1; RC=$?
           grep -E 'error:|BUILD|Undefined|ld:' /tmp/compile.log | head -80 || true; tail -40 /tmp/compile.log; exit $RC
@@ -192,7 +192,7 @@ jobs:
           grep -E 'DEVELOPMENT_TEAM|PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_STYLE|PROVISIONING' app/build/ios/Unity-iPhone.xcodeproj/project.pbxproj | sort -u | head -20
           cd app/build/ios
           if [ -d Unity-iPhone.xcworkspace ]; then X="-workspace Unity-iPhone.xcworkspace"; else X="-project Unity-iPhone.xcodeproj"; fi
-          set -o pipefail
+          set +e
           xcodebuild archive $X -scheme Unity-iPhone -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/MugCatch.xcarchive" 2>&1 | tee /tmp/archive.log | grep -E 'error:|ARCHIVE' | head -60
       - name: Export IPA
         if: env.MODE == 'upload'
