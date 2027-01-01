@@ -1,0 +1,27 @@
+name: Inspect Mug Unity
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/inspect-mug-unity.yml']
+permissions: { contents: read }
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and inspect Unity zip
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/DeathCreationMachine/mug-catch.git src
+          ls -lh src
+          unzip -l src/mug-catch-unity-preview.zip | head -200
+          mkdir -p x && unzip -q -o src/mug-catch-unity-preview.zip -d x
+          echo '== top =='; find x -maxdepth 3 | head -200
+          echo '== ProjectVersion =='; find x -name ProjectVersion.txt -exec sh -c 'echo {}; cat {}' \;
+          echo '== manifest =='; find x -path '*/Packages/manifest.json' -exec sh -c 'echo {}; cat {}' \;
+          echo '== ProjectSettings key lines =='; find x -name ProjectSettings.asset -exec grep -E 'productName|companyName|bundleVersion|applicationIdentifier|iPhone|buildNumber|targetDevice|defaultScreenOrientation|allowedAutorotate' {} \; | head -100
+          echo '== scenes =='; find x -name '*.unity' | head -50
+          echo '== scripts =='; find x -name '*.cs' | head -100
+          echo '== monetization files =='; find x \( -iname '*revenuecat*' -o -iname '*appodeal*' -o -iname '*purchases*' -o -iname '*monet*' \) | head -100
+          echo '== monetization refs (files only) =='; grep -rliE 'revenuecat|appodeal|purchases' x --include='*.cs' --include='*.json' --include='*.asset' --include='*.xml' 2>/dev/null | head -50 || true
+          echo '== xcodeproj =='; find x -name '*.xcodeproj' -o -name 'Podfile' | head -20
+          echo '== sizes =='; du -sh x/* 2>/dev/null | sort -h | tail -20
