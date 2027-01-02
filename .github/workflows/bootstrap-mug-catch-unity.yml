@@ -185,7 +185,7 @@ jobs:
           import pathlib,re,os
           p=pathlib.Path('app/build/ios/Unity-iPhone.xcodeproj/project.pbxproj'); t=p.read_text()
           team=os.environ['TEAM_ID']; profile=os.environ['PROFILE_NAME']
-          t=re.sub(r'DEVELOPMENT_TEAM = [^;]*;',f'DEVELOPMENT_TEAM = {team};',t)
+          t=re.sub(r'DEVELOPMENT_TEAM = [^;]*;',f'DEVELOPMENT_TEAM = {team};',t); t=t.replace('CODE_SIGN_STYLE = Automatic;','CODE_SIGN_STYLE = Manual;'); t=t.replace('iPhone Developer','Apple Distribution'); t=t.replace('iOS Development','Apple Distribution')
           def patch(m):
               b=m.group(0)
               if 'com.abdulrahman.mugcatch' in b and 'UnityFramework' not in b:
