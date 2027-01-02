@@ -13,7 +13,6 @@ env:
   TEAM_ID: 3Q2CW6XXSL
   PROFILE_NAME: Mug Catch App Store
   APP_ID: '6850291809'
-  APPODEAL_KEY: '3314a51d75e9a0a3850a383b4d4bf8726fd44d8e60f42404'
   UNITY_VERSION: 6000.0.23f1
   MODE: ${{ inputs.mode }}
 jobs:
@@ -39,16 +38,11 @@ jobs:
           unzip -q -o app-src/mug-catch-unity.zip -d unzipped
           rm -rf app && mv unzipped/mug-catch-unity app
           rm -rf app/previews; perl -i -pe 's/(?<!UnityEngine\.)(?<!\w)Screen\./UnityEngine.Screen./g' app/Assets/Scripts/*.cs; grep -n 'UnityEngine.Screen' app/Assets/Scripts/MugCatchGame.cs || true; rm -f app/Assets/Editor/BuildSetup.cs; ls app/Assets/Editor; find app/Assets -iname '*icon*.png'; ICON=$(find app/Assets -iname '*icon*.png' | head -1); mkdir -p app/Assets/Resources/Sprites; if [ -n "$ICON" ]; then sips -z 1024 1024 "$ICON" --out /tmp/icon1024.png >/dev/null; sips -s format jpeg /tmp/icon1024.png --out /tmp/icon1024.jpg >/dev/null; sips -s format png /tmp/icon1024.jpg --out app/Assets/Resources/Sprites/icon.png >/dev/null; fi; sips -g pixelWidth -g pixelHeight -g hasAlpha app/Assets/Resources/Sprites/icon.png
-          sed -i '' "s/__APPODEAL_KEY__/$APPODEAL_KEY/" app/Assets/Scripts/AppodealBridge.cs
-          grep -q '__APPODEAL_KEY__' app/Assets/Scripts/AppodealBridge.cs && exit 1 || echo 'Appodeal key injected'
           python3 - <<'PY'
           import json,pathlib
           p=pathlib.Path('app/Packages/manifest.json'); m=json.loads(p.read_text()); d=m.setdefault('dependencies',{})
-          d.pop('com.appodeal.monetization',None)
-          d['com.appodeal.mediation']='https://github.com/appodeal/appodeal-unity-plugin-upm.git#v4.4.0'
-          d['com.revenuecat.purchases-unity']='9.15.0'
-          d['com.google.external-dependency-manager']='1.2.183'; [d.setdefault('com.unity.modules.'+mod,'1.0.0') for mod in ['ai','androidjni','animation','assetbundle','audio','cloth','director','imageconversion','imgui','jsonserialize','particlesystem','physics','physics2d','screencapture','terrain','terrainphysics','tilemap','ui','uielements','umbra','unityanalytics','unitywebrequest','unitywebrequestassetbundle','unitywebrequestaudio','unitywebrequesttexture','unitywebrequestwww','vehicles','video','vr','wind','xr']]
-          m['scopedRegistries']=[{'name':'OpenUPM','url':'https://package.openupm.com','scopes':['com.openupm','com.revenuecat.purchases-unity','com.google.external-dependency-manager']}]
+          [d.pop(k,None) for k in ('com.appodeal.monetization','com.appodeal.mediation','com.revenuecat.purchases-unity','com.google.external-dependency-manager')]; m.pop('scopedRegistries',None)
+          [d.setdefault('com.unity.modules.'+mod,'1.0.0') for mod in ['ai','androidjni','animation','assetbundle','audio','cloth','director','imageconversion','imgui','jsonserialize','particlesystem','physics','physics2d','screencapture','terrain','terrainphysics','tilemap','ui','uielements','umbra','unityanalytics','unitywebrequest','unitywebrequestassetbundle','unitywebrequestaudio','unitywebrequesttexture','unitywebrequestwww','vehicles','video','vr','wind','xr']]
           p.write_text(json.dumps(m,indent=2)); print(p.read_text())
           PY
           mkdir -p app/Assets/Editor
@@ -180,7 +174,6 @@ jobs:
           PLIST=app/build/ios/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" $PLIST || true
           /usr/libexec/PlistBuddy -c 'Add :ITSAppUsesNonExemptEncryption bool false' $PLIST || /usr/libexec/PlistBuddy -c 'Set :ITSAppUsesNonExemptEncryption false' $PLIST
-          /usr/libexec/PlistBuddy -c "Add :NSUserTrackingUsageDescription string 'Your advertising identifier is used to show more relevant ads and measure ad performance. You can decline and still play.'" $PLIST || true
           python3 - <<'PY'
           import pathlib,re,os
           p=pathlib.Path('app/build/ios/Unity-iPhone.xcodeproj/project.pbxproj'); t=p.read_text()
