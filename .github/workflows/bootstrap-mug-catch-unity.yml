@@ -70,7 +70,7 @@ jobs:
               PlayerSettings.allowedAutorotateToLandscapeLeft = false;
               PlayerSettings.allowedAutorotateToLandscapeRight = false;
               PlayerSettings.iOS.targetOSVersionString = "15.0";
-              var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Sprites/icon.png");
+              icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Sprites/icon.png");
               if (icon != null) PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.iOS, new[]{icon});
               var opts = new BuildPlayerOptions {
                 scenes = new[]{"Assets/Scenes/Main.unity"},
