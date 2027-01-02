@@ -38,7 +38,7 @@ jobs:
           git clone --depth 1 https://github.com/DeathCreationMachine/mug-catch.git app-src
           unzip -q -o app-src/mug-catch-unity.zip -d unzipped
           rm -rf app && mv unzipped/mug-catch-unity app
-          rm -rf app/previews; perl -i -pe 's/(?<!UnityEngine\.)(?<!\w)Screen\./UnityEngine.Screen./g' app/Assets/Scripts/*.cs; grep -n 'UnityEngine.Screen' app/Assets/Scripts/MugCatchGame.cs || true; rm -f app/Assets/Editor/BuildSetup.cs; ls app/Assets/Editor
+          rm -rf app/previews; perl -i -pe 's/(?<!UnityEngine\.)(?<!\w)Screen\./UnityEngine.Screen./g' app/Assets/Scripts/*.cs; grep -n 'UnityEngine.Screen' app/Assets/Scripts/MugCatchGame.cs || true; rm -f app/Assets/Editor/BuildSetup.cs; ls app/Assets/Editor; find app/Assets -iname '*icon*.png'; ICON=$(find app/Assets -iname '*icon*.png' | head -1); mkdir -p app/Assets/Resources/Sprites; if [ -n "$ICON" ]; then sips -z 1024 1024 "$ICON" --out /tmp/icon1024.png >/dev/null; sips -s format jpeg /tmp/icon1024.png --out /tmp/icon1024.jpg >/dev/null; sips -s format png /tmp/icon1024.jpg --out app/Assets/Resources/Sprites/icon.png >/dev/null; fi; sips -g pixelWidth -g pixelHeight -g hasAlpha app/Assets/Resources/Sprites/icon.png
           sed -i '' "s/__APPODEAL_KEY__/$APPODEAL_KEY/" app/Assets/Scripts/AppodealBridge.cs
           grep -q '__APPODEAL_KEY__' app/Assets/Scripts/AppodealBridge.cs && exit 1 || echo 'Appodeal key injected'
           python3 - <<'PY'
@@ -54,12 +54,12 @@ jobs:
           mkdir -p app/Assets/Editor
           cat > app/Assets/Editor/CIBuild.cs <<'CS'
           using UnityEditor;
-          using UnityEditor.Build.Reporting;
+          using UnityEditor.Build.Reporting; using UnityEditor.Build;
           using UnityEngine;
           using System;
           public static class CIBuild {
             public static void Build() {
-              PlayerSettings.productName = "Mug Catch";
+              PlayerSettings.productName = "Mug Catch"; AssetDatabase.Refresh(); var icon=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Sprites/icon.png"); Debug.Log("ICON="+(icon?icon.width+"x"+icon.height:"null")); if(icon){PlayerSettings.SetIcons(NamedBuildTarget.iOS,new[]{icon},IconKind.Application); PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.iOS,new[]{icon});}
               PlayerSettings.companyName = "Abdulrahman";
               PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.abdulrahman.mugcatch");
               PlayerSettings.bundleVersion = "1.0";
