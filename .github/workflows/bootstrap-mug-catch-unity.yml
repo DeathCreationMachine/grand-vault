@@ -199,7 +199,7 @@ jobs:
           t=re.sub(r'buildSettings = \{.*?\};',patch,t,flags=re.S)
           p.write_text(t); print('signing patched')
           PY
-          grep -E 'DEVELOPMENT_TEAM|PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_STYLE|PROVISIONING' app/build/ios/Unity-iPhone.xcodeproj/project.pbxproj | sort -u | head -20
+          python3 -c "import pathlib,json,shutil,subprocess,re; src=pathlib.Path('app/Assets/Resources/Sprites/icon.png'); print('icon',src,src.exists()); subprocess.run(['sips','-g','pixelWidth','-g','pixelHeight','-g','hasAlpha',str(src)]); sets=list(pathlib.Path('app/build/ios').rglob('*.appiconset')); print('sets',sets); [shutil.copy(src,d/'icon1024.png') for d in sets]; [(d/'Contents.json').write_text(json.dumps({'images':[{'filename':'icon1024.png','idiom':'universal','platform':'ios','size':'1024x1024'}],'info':{'author':'xcode','version':1}})) for d in sets]; p=pathlib.Path('app/build/ios/Unity-iPhone.xcodeproj/project.pbxproj'); t=p.read_text(); t=re.sub(r'ASSETCATALOG_COMPILER_APPICON_NAME = [^;]*;','ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;',t) if 'ASSETCATALOG_COMPILER_APPICON_NAME' in t else t.replace('CODE_SIGN_STYLE = Manual;','CODE_SIGN_STYLE = Manual; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;'); p.write_text(t); print('appicon patched')"; grep -E 'DEVELOPMENT_TEAM|PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_STYLE|PROVISIONING|ASSETCATALOG' app/build/ios/Unity-iPhone.xcodeproj/project.pbxproj | sort -u | head -20
           cd app/build/ios
           if [ -d Unity-iPhone.xcworkspace ]; then X="-workspace Unity-iPhone.xcworkspace"; else X="-project Unity-iPhone.xcodeproj"; fi
           set +e
